@@ -322,6 +322,8 @@ export function createRoad(scene) {
   const dashGeo = makeDashGeometry();
   const choiceGeoL = makeDashGeometry();
   const choiceGeoR = makeDashGeometry();
+  const islandGeo = makeDashGeometry();
+  const arrowGeo = makeDashGeometry();
 
   const asphalt = new THREE.Mesh(
     asphaltGeo,
@@ -343,6 +345,16 @@ export function createRoad(scene) {
   choiceL.material.color.setHex(0x7cf3ff);
   choiceR.material.color.setHex(0xffd166);
   for (const m of [choiceL, choiceR]) { m.position.y = 0.018; m.frustumCulled = false; scene.add(m); }
+
+  const islands = new THREE.Mesh(islandGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.9 }));
+  islands.position.y = 0.016;
+  islands.frustumCulled = false;
+  scene.add(islands);
+
+  const arrows = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xfff06a, toneMapped: false, transparent: true, opacity: 0.98 }));
+  arrows.position.y = 0.024;
+  arrows.frustumCulled = false;
+  scene.add(arrows);
 
   for (const mesh of [asphalt, edgeLeft, edgeRight, dashes]) {
     mesh.frustumCulled = false;
@@ -376,8 +388,12 @@ export function createRoad(scene) {
 
     const lPos = choiceGeoL.attributes.position.array;
     const rPos = choiceGeoR.attributes.position.array;
+    const iPos = islandGeo.attributes.position.array;
+    const aPos = arrowGeo.attributes.position.array;
     let lc = 0;
     let rc = 0;
+    let ic = 0;
+    let ac = 0;
     const branches = map?.branches || [];
     for (const b of branches) {
       const start = b.center - b.len * 0.45;
@@ -414,11 +430,53 @@ export function createRoad(scene) {
           hintPos[ho + 9] = oxB + nxB * 0.14; hintPos[ho + 10] = 0.028; hintPos[ho + 11] = ozB + nzB * 0.14;
         }
       }
+
+      const entryS = start + b.len * 0.12;
+      const exitS = end - b.len * 0.12;
+      for (const [markS, isEntry] of [[entryS, true], [exitS, false]]) {
+        if (markS < base - 20 || markS > windowEnd + 20) continue;
+        const tx = roadSlope(markS), tz = roadTangentZ(markS), inv = 1 / Math.hypot(tx, tz), nx = -tz * inv, nz = tx * inv;
+        const cx = roadX(markS), cz = roadZ(markS);
+        const islandOff = b.side * 0.55;
+        const islandHalf = 0.38;
+        const i0 = markS - 2.2, i1 = markS + 2.2;
+        const tx0 = roadSlope(i0), tz0 = roadTangentZ(i0), inv0 = 1 / Math.hypot(tx0, tz0), nx0 = -tz0 * inv0, nz0 = tx0 * inv0;
+        const tx1 = roadSlope(i1), tz1 = roadTangentZ(i1), inv1 = 1 / Math.hypot(tx1, tz1), nx1 = -tz1 * inv1, nz1 = tx1 * inv1;
+        const c0x = roadX(i0) + nx0 * islandOff, c0z = roadZ(i0) + nz0 * islandOff;
+        const c1x = roadX(i1) + nx1 * islandOff, c1z = roadZ(i1) + nz1 * islandOff;
+        if (ic < DASH_SLOTS) {
+          const io = ic++ * 12;
+          iPos[io] = c0x - nx0 * islandHalf; iPos[io + 1] = 0.022; iPos[io + 2] = c0z - nz0 * islandHalf;
+          iPos[io + 3] = c0x + nx0 * islandHalf; iPos[io + 4] = 0.022; iPos[io + 5] = c0z + nz0 * islandHalf;
+          iPos[io + 6] = c1x - nx1 * islandHalf; iPos[io + 7] = 0.022; iPos[io + 8] = c1z - nz1 * islandHalf;
+          iPos[io + 9] = c1x + nx1 * islandHalf; iPos[io + 10] = 0.022; iPos[io + 11] = c1z + nz1 * islandHalf;
+        }
+
+        const arrowOff = b.side * (isEntry ? 2.1 : 1.4);
+        const dir = isEntry ? 1 : 1;
+        const a0 = markS - 1.2 * dir;
+        const a1 = markS + 1.8 * dir;
+        const atx0 = roadSlope(a0), atz0 = roadTangentZ(a0), ainv0 = 1 / Math.hypot(atx0, atz0), anx0 = -atz0 * ainv0, anz0 = atx0 * ainv0;
+        const atx1 = roadSlope(a1), atz1 = roadTangentZ(a1), ainv1 = 1 / Math.hypot(atx1, atz1), anx1 = -atz1 * ainv1, anz1 = atx1 * ainv1;
+        const ax0 = roadX(a0) + anx0 * arrowOff, az0 = roadZ(a0) + anz0 * arrowOff;
+        const ax1 = roadX(a1) + anx1 * arrowOff, az1 = roadZ(a1) + anz1 * arrowOff;
+        if (ac < DASH_SLOTS) {
+          const ao = ac++ * 12;
+          aPos[ao] = ax0 - anx0 * 0.2; aPos[ao + 1] = 0.03; aPos[ao + 2] = az0 - anz0 * 0.2;
+          aPos[ao + 3] = ax0 + anx0 * 0.2; aPos[ao + 4] = 0.03; aPos[ao + 5] = az0 + anz0 * 0.2;
+          aPos[ao + 6] = ax1 - anx1 * 0.55; aPos[ao + 7] = 0.03; aPos[ao + 8] = az1 - anz1 * 0.55;
+          aPos[ao + 9] = ax1 + anx1 * 0.55; aPos[ao + 10] = 0.03; aPos[ao + 11] = az1 + anz1 * 0.55;
+        }
+      }
     }
     choiceGeoL.setDrawRange(0, lc * 6);
     choiceGeoR.setDrawRange(0, rc * 6);
+    islandGeo.setDrawRange(0, ic * 6);
+    arrowGeo.setDrawRange(0, ac * 6);
     choiceGeoL.attributes.position.needsUpdate = true;
     choiceGeoR.attributes.position.needsUpdate = true;
+    islandGeo.attributes.position.needsUpdate = true;
+    arrowGeo.attributes.position.needsUpdate = true;
   }
 
   function setMode(mode) {

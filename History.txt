@@ -12,3 +12,6 @@ also remember that the win condition is not working ok. it displays the number o
 
 ---
 User: i see there is a blue and orange path patch on the map, its not working properly because i do not see any logic, i guess there should have been the shortcut of the map so it should be properly fixed also i want cars coming from the back and the cars should auto try to evate the player car
+
+---
+User: yes make  make the shortcut entrance/exit geometry even more explicit (a visible split island/arrow decals) 
