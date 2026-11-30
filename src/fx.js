@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { glowTexture } from './glow.js';
 import { clamp } from './sim.js';
+import { hash } from './rand.js';
 
 const RAINBOW = [0xff3b5c, 0xff9a3b, 0xffe23b, 0x4fe3a0, 0x4fb3ff, 0xb07bff, 0xff5fa2];
 
@@ -70,6 +71,47 @@ export function createSparkleTrail(scene, { count = 28 } = {}) {
   }
 
   return { setIntensity, push, get intensity() { return intensity; }, get count() { return count; } };
+}
+
+export function createSpeedLines(scene, { count = 48 } = {}) {
+  const local = new Array(count);
+  for (let i = 0; i < count; i++) {
+    local[i] = { x: (hash(i + 1) - 0.5) * 16, y: 0.8 + hash(i + 2) * 4.5, z: -20 - hash(i + 3) * 70, v: 22 + hash(i + 4) * 35 };
+  }
+  const positions = new Float32Array(count * 3);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  const material = new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  const dir = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const base = new THREE.Vector3();
+
+  function update(dt, speed, camera) {
+    const s = Math.min(1, Math.max(0, ((Number.isFinite(speed) ? speed : 0) - 22) / 10));
+    material.opacity = s * 0.28;
+    points.visible = s > 0.01;
+    if (!points.visible) return;
+    camera.getWorldDirection(dir);
+    right.crossVectors(dir, camera.up).normalize();
+    up.copy(camera.up).normalize();
+    base.copy(camera.position).addScaledVector(dir, 12);
+    for (let i = 0; i < count; i++) {
+      const p = local[i];
+      p.z += p.v * dt * (0.5 + s);
+      if (p.z > 8) { p.z = -80 - hash(i + p.z) * 15; p.x = (hash(i + p.x + 9) - 0.5) * 16; p.y = 0.8 + hash(i + p.y + 7) * 4.5; }
+      positions[i * 3] = base.x + right.x * p.x + up.x * p.y + dir.x * p.z;
+      positions[i * 3 + 1] = base.y + right.y * p.x + up.y * p.y + dir.y * p.z;
+      positions[i * 3 + 2] = base.z + right.z * p.x + up.z * p.y + dir.z * p.z;
+    }
+    geometry.attributes.position.needsUpdate = true;
+  }
+
+  return { update };
 }
 
 /** Happy finish confetti; bounded pool; no flashing; soft. */

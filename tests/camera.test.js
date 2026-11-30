@@ -7,6 +7,7 @@ import {
   CAM_HEIGHT,
   LOOK_AHEAD,
   FOV,
+  SPEED_FOV_MAX,
   CAM_OFFSET_SHARE,
   LOOK_OFFSET_SHARE,
   CAM_POS_DAMP,
@@ -25,6 +26,7 @@ test('camera contract constants unchanged + moderate blend', () => {
   assert.equal(CAM_HEIGHT, 5.0);
   assert.equal(LOOK_AHEAD, 15);
   assert.equal(FOV, 62);
+  assert.equal(SPEED_FOV_MAX, 6);
   assert.equal(CAM_OFFSET_SHARE, 0.45);
   assert.equal(LOOK_OFFSET_SHARE, 0.32);
   assert.ok(CAM_OFFSET_SHARE > 0.16, 'lateral blend increased from 0.16');

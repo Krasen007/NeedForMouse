@@ -86,7 +86,7 @@ test('soft warm engine: not sawtooth, lowpass, lower Q, pitch tied to speed, mut
   }
 });
 
-test('chime + cheer + whoosh safe + no Math.random', async () => {
+test('chime + cheer + whoosh + horn + boing safe + no Math.random', async () => {
   const Mock = mockAudioContext();
   const prevWindow = globalThis.window;
   globalThis.window = { AudioContext: Mock };
@@ -97,6 +97,10 @@ test('chime + cheer + whoosh safe + no Math.random', async () => {
     assert.doesNotThrow(() => audio.cheer());
     assert.doesNotThrow(() => audio.whoosh());
     assert.doesNotThrow(() => audio.sparkle());
+    assert.doesNotThrow(() => audio.horn('toot'));
+    assert.doesNotThrow(() => audio.horn('boing'));
+    assert.doesNotThrow(() => audio.horn('bell'));
+    assert.doesNotThrow(() => audio.boing());
   } finally {
     globalThis.window = prevWindow;
   }

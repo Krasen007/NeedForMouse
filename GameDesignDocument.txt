@@ -5,15 +5,20 @@ read SKILL.md
 A simplified, no-failure Need-for-Speed-Heat toddler game. **Core is unchanged:** the car **autodrives forward**; the toddler moves the **mouse/pointer left/right to steer laterally**; the map (closed circuit) steers the car; **no crashing, no resetting to zero, no punishing buzzers**; the game is **3D** (vanilla JS ES modules + three.js + Vite). Mouse, trackpad, touch, and keyboard (Left/Right or A/D) all steer with pointer events, smooth clamping, forgiving edge zones, pointerleave/cancel hold-last, blur/visibilitychange reset, and a width guard.
 
 ## World
-- **Bright daylight / warm golden-hour** palette for strong figure-ground contrast; lighter asphalt; bold clean neon road edges; bright sky; gentle horizon fog; rounded, colorful, friendly, unbranded scenery (trees, houses, lamps, balloons, clouds); hashed `InstancedMesh` pools; chunk-quantized deterministic rebuilds; no `Math.random`.
-- **Closed C1 circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): `roadPoint(s+L)=roadPoint(s)`, `roadSlope(s+L)=roadSlope(s)`, sharper smooth chicanes/hairpins; `roadX`/`roadZ` periodic; road slope analytic. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
-- **Sprint-like + circuit** feel; modest speed **SPEED_BASE=24**, tiny variation ±1; no speed loss for edge or traffic.
+- **Bright daylight default / soft starry dusk option** for strong figure-ground contrast. Start screen has big Sun/Moon icons; Sun = bright daylight (default), Moon = soft starry dusk with glowing road edges and extra sparkles. Both earn the same stars; no currency, no rep, no grind.
+- **Road palette**: lighter asphalt; bold clean neon road edges; bright dashes; dusk mode swaps to softer asphalt and brighter cyan edge glow. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
+- **Closed C1 circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): `roadPoint(s+L)=roadPoint(s)`, `roadSlope(s+L)=roadSlope(s)`, sharper smooth chicanes/hairpins; `roadX`/`roadZ` periodic; road slope analytic. Sprint-like circuit feel; modest speed **SPEED_BASE=24**, tiny variation ±1; no speed loss for edge or traffic.
+- **Scenery**: bright sky; gentle horizon fog; rounded, colorful, friendly, unbranded scenery (trees, houses, lamps, balloons, clouds); hashed `InstancedMesh` pools; chunk-quantized deterministic rebuilds; no `Math.random`. Dusk adds moon/stars and warmer lamp glow.
+- **Squishy, bouncy scenery**: small roadside props wobble/boing/squish when the car drifts near the edge; trees sway gently; no debris, no breaking walls, no harsh crunch sounds. Soft bumpers/edge cushion keep the car on road.
+- **Friendly helpers**: silent cute roadside mascots cheer/wave with animation when the car passes; no dialogue, no text.
 
 ## Player car
-- Original procedural **friendly rounded coupe**, one measured chassis (metres, +Y up, +Z nose): length 4.4, width 2.3, wheelbase 2.62, track 1.96, tire radius 0.5, tire width 0.36; reuse `CAR` + wheel anchors; pink paint; clean lamps; ground shadow; cyan underglow.
+- Original procedural **friendly rounded coupe**, one measured chassis (metres, +Y up, +Z nose): length 4.4, width 2.3, wheelbase 2.62, track 1.96, tire radius 0.5, tire width 0.36; reuse `CAR` + wheel anchors; clean lamps; ground shadow; cyan underglow.
+- **Simple customization, no shop**: big icon buttons cycle car paint color, hat/sticker (none/star/heart/flower), and horn sound (toot/boing/bell). Free, instant, no prices, no unlocking, no stat screens.
 - **Steering:** one damped steering value `steer` clamp ±0.42; `u=clamp(pointer+keys,-1,1)`; targetOffset=u·driveHalf; offset damp; lateral-velocity steering; body roll `-steer·0.22`; front-wheel angle `steer·1.05`; same presented pose for car + camera.
-- **Instant feedback to tiny movements:** gentle capped under-car sparkle (and Sparkle Streak rainbow trail) reusing glow texture, intensity from steer/lateral velocity, no full-screen noise.
-- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame.
+- **Auto-drift as pure fun**: on curves the car gets a gentle automatic lean/slide feel with extra sparkle; no brake/throttle toggles, mouse/touch steering only.
+- **Instant feedback to tiny movements:** gentle capped under-car sparkle (and Sparkle Streak rainbow trail) reusing glow texture, intensity from steer/lateral velocity/curve drift; no full-screen noise.
+- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing on edge bump.
 - Wheel spin from simulated distance; render-only update.
 
 ## Traffic (ghosted, friendly)
@@ -26,10 +31,11 @@ A simplified, no-failure Need-for-Speed-Heat toddler game. **Core is unchanged:*
 - Bright star + glow; **bright sparkle burst + short pleasant chime**; **Sparkle Streak:** collecting in a row makes each burst bigger + a slow-fading rainbow trail; **no penalty, no lost stars, no scoring change**; bounded burst pool; no `Math.random`.
 
 ## Audio (soft, warm, kind)
-- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, **pitch gently tied to speed**, capped comfortable volume; **easy mute**; safe when no AudioContext; pause on tab hide; `reset()`. Happy chime; gentle whoosh/sparkle; **happy-finish cheer**; **no punishing audio, no sirens, no negative sounds**.
+- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, **pitch gently tied to speed**, capped comfortable volume; **easy mute**; safe when no AudioContext; pause on tab hide; `reset()`.
+- Happy chime; gentle whoosh/sparkle; soft horn options (toot/boing/bell); soft boing on bouncy edge/props; **happy-finish cheer**; **no punishing audio, no sirens, no negative sounds**.
 
 ## Camera (readable, calm)
-- `CAM_BACK=9.5`, `CAM_HEIGHT=5.0`, `LOOK_AHEAD=15`, **FOV=62**; moderate lateral blend **CAM_OFFSET_SHARE=0.45**, **LOOK_OFFSET_SHARE=0.32** using actual presented `offset`; independently **damped** `camPosition`, `camLook`, `camYaw` (`CAM_POS_DAMP=6`, `CAM_LOOK_DAMP=6`, `CAM_YAW_DAMP=4`); shortest-path yaw; no whip; **snap once on start/restart**; **camera uses same presented pose as car**; dt clamped; finite; car always well inside frame on sharp curves. `aspect=innerWidth/innerHeight` with narrow/wide guard.
+- `CAM_BACK=9.5`, `CAM_HEIGHT=5.0`, `LOOK_AHEAD=15`, **FOV=62** base with gentle speed-based FOV widening (max +6) for sense of speed; moderate lateral blend **CAM_OFFSET_SHARE=0.45**, **LOOK_OFFSET_SHARE=0.32** using actual presented `offset`; independently **damped** `camPosition`, `camLook`, `camYaw` (`CAM_POS_DAMP=6`, `CAM_LOOK_DAMP=6`, `CAM_YAW_DAMP=4`); shortest-path yaw; no whip; **snap once on start/restart**; **camera uses same presented pose as car**; dt clamped; finite; car always well inside frame on sharp curves. `aspect=innerWidth/innerHeight` with narrow/wide guard.
 
 ## Race (happy 40s)
 - **`RACE_SECONDS=40`** fixed-step `race.elapsed`; `phase='running'|'finished'`; stop advancing at finish; no punishment; **happy finish: confetti + cheering sound + big star total + giant "play again"**; **never a "game over" or ranking/loss screen**; `restartRace()` resets `s`,`offset`,`steer`,`score`,`time`,`race`,`keySteer`,`accumulator`,`lastFrame`, camera, `stars`,`traffic`,`road`,`world`, pools, input; **score reset only for a new race**, never on failure.
@@ -38,10 +44,10 @@ A simplified, no-failure Need-for-Speed-Heat toddler game. **Core is unchanged:*
 - **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`** clamp `[0,MAX_DT]`, **`MAX_SUBSTEPS=4`**, accumulator no-spiral, **render interpolation `alpha` prev→curr**, `renderDt` separate, `simTime`; simulation decoupled from render cadence; **simulation speed reported separately from render FPS**; `lastFrame`/accumulator reset on `visibilitychange`/blur; no `NaN`.
 - Deterministic chunk-quantized pooling (`road`, `world`, `stars`, `traffic`); bounded pools; **no `Math.random`** in road/scenery/traffic; no collisions.
 - Pure modules: `sim`, `camera`, `input`, `road`, `world`, `stars`, `traffic`, `race`, `audio`, `rand`, `glow`, `car`, `fx`; `node:test`; `npm test` + `npm run build`.
-- **`window.__NFM`** preserved + extended (`state,car,camera,stars,road,world,audio,input,sim,simState,traffic,race,prev,curr,presented,simInfo,renderInfo,restartRace,startGame`, contract constants).
+- **`window.__NFM`** preserved + extended (`state,car,camera,stars,road,world,audio,input,sim,simState,traffic,race,prev,curr,presented,simInfo,renderInfo,restartRace,startGame,mode,setMode,CAR_PAINTS,CAR_HATS`, contract constants).
 
 ## UI (minimal icons, no reading)
-- Bright background; **no text-heavy instructions**; **big visual Play/Go `#go`** (aria-label); star icon + number `#count` (`aria-live`); **mute `#mute`**; `#restart` "play again"; `#end` happy finish + `#total`; custom cursor hidden on leave; `touch-action:none`; playable one-handed mouse/trackpad/touch; **no text needed to play**.
+- Bright background; **no text-heavy instructions**; start screen has big Sun/Moon mode icons and a big visual Play/Go `#go` (aria-label). HUD has star icon + number `#count` (`aria-live`), customization icon buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`), **mute `#mute`**; `#restart` "play again"; `#end` happy finish + `#total`; custom cursor hidden on leave; `touch-action:none`; playable one-handed mouse/trackpad/touch; **no text needed to play**.
 
 ## Not present (by design)
 No police, chases, "Busted", no damage/repair, no gas stations, no destructible scenery, no punishing timers, no flashing/strobing, no violence, no monetization/ads/accounts/links, no story/dialogue, no extra modes, no collisions, no scoring changes beyond star count, no `Math.random`.

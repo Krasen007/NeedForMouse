@@ -79,10 +79,16 @@ body.started #hud {
   filter: drop-shadow(0 0 8px rgba(255, 180, 0, 0.6));
 }
 
-#mute {
+.hud-actions {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
   right: max(20px, env(safe-area-inset-right));
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.hud-btn, #mute {
   width: 54px;
   height: 54px;
   border-radius: 50%;
@@ -90,24 +96,16 @@ body.started #hud {
   background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(6px);
   cursor: pointer;
-  pointer-events: auto;
   display: grid;
   place-items: center;
   transition: transform 0.12s ease, background 0.2s ease;
 }
 
-#mute:hover { transform: scale(1.07); }
-#mute:active { transform: scale(0.94); }
+.hud-btn:hover, #mute:hover { transform: scale(1.07); }
+.hud-btn:active, #mute:active { transform: scale(0.94); }
 
-#mute svg {
-  width: 28px;
-  height: 28px;
-  fill: #171331;
-  stroke: #171331;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  fill-rule: evenodd;
-}
+.hud-btn svg, #mute svg { width: 28px; height: 28px; }
+#mute svg { fill: #171331; stroke: #171331; stroke-width: 2.4; stroke-linecap: round; fill-rule: evenodd; }
 
 #mute .wave,
 #mute .cross { fill: none; }
@@ -127,6 +125,12 @@ body.started #hud {
   transition: opacity 0.55s ease, visibility 0.55s;
   z-index: 10;
 }
+.start-card { display:flex; flex-direction:column; align-items:center; gap: 24px; }
+.mode-picker { display:flex; gap: 14px; }
+.mode-btn { width: 74px; height: 74px; border-radius: 50%; border: 4px solid rgba(23,19,49,0.15); background: rgba(255,255,255,0.8); cursor:pointer; display:grid; place-items:center; transition: transform .12s ease, box-shadow .2s ease; }
+.mode-btn svg { width: 48px; height: 48px; }
+.mode-btn.active { box-shadow: 0 0 0 6px rgba(255,211,77,0.35); transform: scale(1.04); }
+body.dusk { background: #201a3a; }
 
 #start.hidden,
 body.started #start {

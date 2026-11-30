@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH } from './road.js';
-import { createCar, CAR } from './car.js';
+import { createCar, CAR, CAR_PAINTS, CAR_HATS } from './car.js';
 import { createWorld } from './world.js';
 import { createStars } from './stars.js';
 import { createAudio } from './audio.js';
@@ -8,7 +8,7 @@ import { createTraffic } from './traffic.js';
 import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS } from './race.js';
 import { createCameraRig, updateCameraRig, applyCamera, FOV, CAM_BACK, CAM_HEIGHT, LOOK_AHEAD } from './camera.js';
 import { createInput } from './input.js';
-import { createSparkleTrail, createConfetti } from './fx.js';
+import { createSparkleTrail, createConfetti, createSpeedLines } from './fx.js';
 import {
   FIXED_DT, MAX_DT, MAX_SUBSTEPS, SPEED_BASE,
   createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp,
@@ -24,6 +24,11 @@ const endEl = document.getElementById('end');
 const restartBtn = document.getElementById('restart');
 const goBtn = document.getElementById('go');
 const totalEl = document.getElementById('total');
+const modeSunBtn = document.getElementById('mode-sun');
+const modeMoonBtn = document.getElementById('mode-moon');
+const paintBtn = document.getElementById('paint-btn');
+const hatBtn = document.getElementById('hat-btn');
+const hornBtn = document.getElementById('horn-btn');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -66,6 +71,24 @@ const COMBO_WINDOW = 2.5;
 
 const sparkleTrail = createSparkleTrail(scene, { count: 28 });
 const confetti = createConfetti(scene, { count: 160 });
+const speedLines = createSpeedLines(scene, { count: 48 });
+
+let mode = 'day';
+let paintIndex = 0;
+let hatIndex = 0;
+const hornKinds = ['toot', 'boing', 'bell'];
+let hornIndex = 0;
+car.setPaint(CAR_PAINTS[paintIndex]);
+car.setHat(CAR_HATS[hatIndex]);
+
+function applyMode(next) {
+  mode = next === 'dusk' ? 'dusk' : 'day';
+  world.setMode?.(mode);
+  road.setMode?.(mode);
+  document.body.classList.toggle('dusk', mode === 'dusk');
+  modeSunBtn?.classList.toggle('active', mode === 'day');
+  modeMoonBtn?.classList.toggle('active', mode === 'dusk');
+}
 
 const stars = createStars(scene, {
   onCollect() {
@@ -126,6 +149,11 @@ if (goBtn) {
 if (restartBtn) {
   restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace(); });
 }
+modeSunBtn?.addEventListener('click', (e) => { e.stopPropagation(); applyMode('day'); });
+modeMoonBtn?.addEventListener('click', (e) => { e.stopPropagation(); applyMode('dusk'); });
+paintBtn?.addEventListener('click', (e) => { e.stopPropagation(); paintIndex = (paintIndex + 1) % CAR_PAINTS.length; car.setPaint(CAR_PAINTS[paintIndex]); audio.sparkle(); });
+hatBtn?.addEventListener('click', (e) => { e.stopPropagation(); hatIndex = (hatIndex + 1) % CAR_HATS.length; car.setHat(CAR_HATS[hatIndex]); audio.sparkle(); });
+hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); hornIndex = (hornIndex + 1) % hornKinds.length; audio.horn(hornKinds[hornIndex]); });
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') input.setKey(event.key, true);
@@ -297,11 +325,12 @@ function tick(now) {
   // car render-only update from presented pose
   roadPoint(presented.s, presented.offset, carPoint);
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
+  const curveDrift = clamp((roadYaw(presented.s + 4) - roadYaw(presented.s)) * 0.35, -0.18, 0.18);
   car.update({
     x: carPoint.x,
     z: carPoint.z,
-    yaw: roadYaw(presented.s) + presented.steer * 0.65,
-    steer: presented.steer,
+    yaw: roadYaw(presented.s) + presented.steer * 0.65 + curveDrift * 0.5,
+    steer: clamp(presented.steer + curveDrift, -0.42, 0.42),
     speed: presented.speed,
     dt: renderDt,
     renderDt,
@@ -309,23 +338,27 @@ function tick(now) {
     lateralVelocity,
     distance: presented.distance,
     spinDistance: presented.distance,
-    sparkleBoost: Math.min(combo * 0.03, 0.2),
+    sparkleBoost: Math.min(combo * 0.03, 0.2) + Math.abs(curveDrift) * 0.15,
   });
+
+  if (Math.abs(presented.offset) > ROAD.driveHalf * 0.86) {
+    world.hit?.(presented.s, presented.offset);
+    if (presented.time - (state._lastBoing || 0) > 0.45) { audio.boing(); state._lastBoing = presented.time; }
+  }
 
   // Sparkle Streak rainbow trail behind car
   roadPoint(presented.s - CAR.length * 0.6, presented.offset, behindPoint);
   sparkleTrail.setIntensity(combo > 0 ? clamp(combo * 0.12, 0, 1) : 0.12);
   sparkleTrail.push(behindPoint.x, 0.3, behindPoint.z, renderDt);
 
-  // camera from SAME presented pose, damped, no whip
   updateCameraRig(camRig, presented, renderDt, { snap: cameraSnap });
   cameraSnap = false;
-  applyCamera(camera, camRig);
+  applyCamera(camera, camRig, { speed: presented.speed, baseFov: FOV });
 
+  speedLines.update(renderDt, presented.speed, camera);
   audio.update(presented.speed);
   confetti.update(renderDt);
 
-  // happy finish
   if (state.started && race.phase === 'finished' && !finishedShown) {
     finishedShown = true;
     audio.cheer();
@@ -342,6 +375,8 @@ resize();
 requestAnimationFrame(tick);
 
 // Preserve + extend debugging surface; simulation speed reported separately from render FPS.
+applyMode('day');
+
 window.__NFM = {
   state,
   car,
@@ -362,6 +397,9 @@ window.__NFM = {
   renderInfo: () => ({ ...renderer.info.render, speed: state.speed, fpsIndependent: true }),
   restartRace,
   startGame,
-  // contract constants
   CAM_BACK, CAM_HEIGHT, LOOK_AHEAD, FOV, SPEED_BASE, RACE_SECONDS, CIRCUIT_LENGTH, CAR, ROAD,
+  get mode() { return mode; },
+  setMode: applyMode,
+  CAR_PAINTS,
+  CAR_HATS,
 };

@@ -222,11 +222,13 @@ function writeDash(positions, o, s0, s1, width) {
   positions[o + 11] = cz1 + nz1 * half;
 }
 
-/** Bright golden-hour/daylight palette; lighter asphalt + bold clean edges. */
 export const ROAD_COLORS = {
   asphalt: 0x4a4f63,
   edge: 0x00e5ff,
   dash: 0xfff4d6,
+  duskAsphalt: 0x3d4560,
+  duskEdge: 0x7ef3ff,
+  duskDash: 0xfff0cc,
 };
 
 export function createRoad(scene) {
@@ -282,6 +284,13 @@ export function createRoad(scene) {
     dashGeo.attributes.position.needsUpdate = true;
   }
 
+  function setMode(mode) {
+    const dusk = mode === 'dusk';
+    asphalt.material.color.setHex(dusk ? ROAD_COLORS.duskAsphalt : ROAD_COLORS.asphalt);
+    edgeMaterial.color.setHex(dusk ? ROAD_COLORS.duskEdge : ROAD_COLORS.edge);
+    dashes.material.color.setHex(dusk ? ROAD_COLORS.duskDash : ROAD_COLORS.dash);
+  }
+
   function reset() {
     lastChunk = NaN;
     update(0);
@@ -289,5 +298,5 @@ export function createRoad(scene) {
 
   update(0);
 
-  return { update, reset, get chunkS() { return lastChunk; } };
+  return { update, reset, setMode, get chunkS() { return lastChunk; } };
 }

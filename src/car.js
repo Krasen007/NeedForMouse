@@ -31,6 +31,9 @@ function rounded(w, h, d, radius = 0.1, segments = 3) {
   return new RoundedBoxGeometry(w, h, d, segments, radius);
 }
 
+export const CAR_PAINTS = [0xff2f7e, 0x4fe3ff, 0xffd23f, 0x7ee8c0, 0xb07bff, 0xff8fab];
+export const CAR_HATS = ['none', 'star', 'heart', 'flower'];
+
 export function createCar(scene, { detail = 'player', paint: paintColor } = {}) {
   const traffic = detail === 'traffic';
   const seg = traffic ? 1 : 3;
@@ -41,7 +44,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   scene.add(root);
 
   const paint = new THREE.MeshStandardMaterial({
-    color: paintColor ?? (traffic ? 0x7ee8c0 : 0xff2f7e),
+    color: paintColor ?? (traffic ? 0x7ee8c0 : CAR_PAINTS[0]),
     roughness: 0.34,
     metalness: 0.18,
   });
@@ -155,7 +158,56 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   addWheel(-halfTrack, halfBase, false);
   addWheel(halfTrack, halfBase, false);
 
-  // Ground shadow + neon underglow ride with chassis, not body roll.
+  const hatGroup = new THREE.Group();
+  hatGroup.position.set(0, 1.85, 0.2);
+  visual.add(hatGroup);
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0xfff06a, roughness: 0.45, metalness: 0.1, emissive: 0x332200, emissiveIntensity: 0.2 });
+  const heartMat = new THREE.MeshStandardMaterial({ color: 0xff5fa2, roughness: 0.45, metalness: 0.1 });
+  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xff8bd1, roughness: 0.45, metalness: 0.1 });
+  function makeHat(kind) {
+    const g = new THREE.Group();
+    if (kind === 'star') {
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), hatMat);
+      star.scale.set(1, 1.3, 0.6);
+      g.add(star);
+    } else if (kind === 'heart') {
+      const l = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), heartMat);
+      const r = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), heartMat);
+      l.position.set(-0.09, 0.05, 0);
+      r.position.set(0.09, 0.05, 0);
+      const b = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.22, 10), heartMat);
+      b.position.set(0, -0.08, 0);
+      b.rotation.x = Math.PI;
+      g.add(l, r, b);
+    } else if (kind === 'flower') {
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), hatMat);
+      g.add(c);
+      for (let i = 0; i < 5; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), flowerMat);
+        const a = (i / 5) * Math.PI * 2;
+        p.position.set(Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0);
+        g.add(p);
+      }
+    }
+    g.visible = kind !== 'none';
+    return g;
+  }
+  const hatMeshes = {
+    none: makeHat('none'),
+    star: makeHat('star'),
+    heart: makeHat('heart'),
+    flower: makeHat('flower'),
+  };
+  for (const h of Object.values(hatMeshes)) hatGroup.add(h);
+  let hat = 'none';
+  function setHat(next) {
+    hat = CAR_HATS.includes(next) ? next : 'none';
+    for (const [k, m] of Object.entries(hatMeshes)) m.visible = k === hat;
+  }
+  function setPaint(hex) {
+    if (Number.isFinite(hex)) paint.color.setHex(hex);
+  }
+
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(3.6, 5.2),
     new THREE.MeshBasicMaterial({
@@ -273,6 +325,9 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   return {
     group: root,
     update,
+    setPaint,
+    setHat,
+    get hat() { return hat; },
     get sparkleIntensity() { return sparkleIntensity; },
     get spinAngle() { return spinAngle; },
     paint,

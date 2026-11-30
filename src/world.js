@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD, roadPoint } from './road.js';
+import { ROAD, CIRCUIT_LENGTH, roadPoint } from './road.js';
 import { glowSprite } from './glow.js';
 import { hash } from './rand.js';
 
@@ -9,8 +9,11 @@ const HOUSE_POOL = 14;
 const LAMP_POOL = 44;
 const BALLOON_COUNT = 6;
 const CLOUD_COUNT = 7;
+const PROP_POOL = 20;
+const HELPER_COUNT = 4;
 
-const FOG_COLOR = 0xffe2c2;
+const FOG_DAY = 0xffe2c2;
+const FOG_DUSK = 0x2a2448;
 
 const HOUSE_COLORS = [
   0xffd166, 0xff8fab, 0x8ad2ff, 0xb8f26a, 0xffb26b, 0xc9a7ff, 0x7ee8c0,
@@ -21,15 +24,16 @@ function smoothstep(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
-function makeSky() {
+function makeSky(mode = 'day') {
   const geometry = new THREE.SphereGeometry(900, 48, 32);
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
 
-  const top = new THREE.Color('#5fa8e8');
-  const mid = new THREE.Color('#a8d4f0');
-  const horizon = new THREE.Color('#ffe6c2');
-  const below = new THREE.Color('#6fb98a');
+  const day = mode === 'day';
+  const top = new THREE.Color(day ? '#5fa8e8' : '#0d1536');
+  const mid = new THREE.Color(day ? '#a8d4f0' : '#243067');
+  const horizon = new THREE.Color(day ? '#ffe6c2' : '#6a4d8a');
+  const below = new THREE.Color(day ? '#6fb98a' : '#1f2a2f');
   const color = new THREE.Color();
 
   for (let i = 0; i < position.count; i++) {
@@ -58,12 +62,46 @@ function makeSky() {
   return sky;
 }
 
-function makeSun() {
+function makeSun(mode = 'day') {
   const group = new THREE.Group();
-  const halo = glowSprite(0xffe39a, 230, 0.55);
-  const core = glowSprite(0xfffbe8, 70, 1);
-  group.add(halo, core);
+  if (mode === 'day') {
+    const halo = glowSprite(0xffe39a, 230, 0.55);
+    const core = glowSprite(0xfffbe8, 70, 1);
+    group.add(halo, core);
+  } else {
+    const halo = glowSprite(0xc7d8ff, 180, 0.32);
+    const core = glowSprite(0xf4f8ff, 55, 0.95);
+    group.add(halo, core);
+  }
   return group;
+}
+
+function makeStarsDusk(scene) {
+  const count = 140;
+  const geometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const a = hash(i + 11) * Math.PI * 2;
+    const r = 420 + hash(i + 29) * 360;
+    positions[i * 3] = Math.cos(a) * r;
+    positions[i * 3 + 1] = 120 + hash(i + 37) * 420;
+    positions[i * 3 + 2] = Math.sin(a) * r;
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 3.2,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.95,
+    fog: false,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.visible = false;
+  scene.add(points);
+  return points;
 }
 
 function makeMountains() {
@@ -128,6 +166,10 @@ function makeScenery(scene) {
   const postMaterial = new THREE.MeshStandardMaterial({ color: 0x1b1a28, roughness: 0.7, metalness: 0.4 });
   const bulbMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 
+  const propGeo = new THREE.CylinderGeometry(0.45, 0.55, 0.9, 8);
+  propGeo.translate(0, 0.45, 0);
+  const propMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
+
   const trunks = instanced(trunkGeometry, trunkMaterial, TREE_POOL);
   const pinesA = instanced(pineGeometryA, foliageMaterial, TREE_POOL);
   const pinesB = instanced(pineGeometryB, foliageMaterial, TREE_POOL);
@@ -135,8 +177,9 @@ function makeScenery(scene) {
   const roofs = instanced(roofGeometry, roofMaterial, HOUSE_POOL);
   const posts = instanced(postGeometry, postMaterial, LAMP_POOL);
   const bulbs = instanced(bulbGeometry, bulbMaterial, LAMP_POOL);
+  const props = instanced(propGeo, propMat, PROP_POOL);
 
-  scene.add(trunks, pinesA, pinesB, houses, roofs, posts, bulbs);
+  scene.add(trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props);
 
   const lampGlows = [];
   for (let i = 0; i < LAMP_POOL; i++) {
@@ -214,15 +257,49 @@ function makeScenery(scene) {
     bulbs.count = i + 1;
   }
 
-  function update(s) {
+  let mode = 'day';
+  let bumpS = -9999;
+  let bumpLateral = 0;
+  let wobble = 0;
+
+  function hit(s, lateral) {
+    bumpS = Number.isFinite(s) ? s : bumpS;
+    bumpLateral = Number.isFinite(lateral) ? lateral : bumpLateral;
+    wobble = 1;
+  }
+
+  function update(s, time = 0) {
     const chunk = Math.floor((Number.isFinite(s) ? s : 0) / CHUNK);
-    if (chunk === lastChunk) return;
+    if (chunk === lastChunk) {
+      wobble = Math.max(0, wobble - 0.02);
+      const t = Number.isFinite(time) ? time : 0;
+      for (let i = 0; i < trunks.count; i++) {
+        trunks.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.rotation.z = Math.sin(t * 1.2 + i) * 0.02 + (wobble * 0.05);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+        pinesA.setMatrixAt(i, dummy.matrix);
+        pinesB.setMatrixAt(i, dummy.matrix);
+      }
+      for (let i = 0; i < props.count; i++) {
+        props.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        const squish = 1 + Math.sin(t * 8 + i) * 0.03 + wobble * 0.08;
+        dummy.scale.setScalar(dummy.scale.x > 0 ? (0.8 + (i % 3) * 0.1) * squish : squish);
+        dummy.updateMatrix();
+        props.setMatrixAt(i, dummy.matrix);
+      }
+      if (trunks.count) trunks.instanceMatrix.needsUpdate = true;
+      if (props.count) props.instanceMatrix.needsUpdate = true;
+      return;
+    }
     lastChunk = chunk;
 
-    // Reset pools; counts grow as props are placed.
     trunks.count = pinesA.count = pinesB.count = 0;
     houses.count = roofs.count = 0;
     posts.count = bulbs.count = 0;
+    props.count = 0;
     for (const glow of lampGlows) glow.visible = false;
 
     const firstChunk = chunk - 2;
@@ -251,16 +328,17 @@ function makeScenery(scene) {
         } else if (trunks.count < TREE_POOL) {
           const lateral = side * (15 + hash(seed + 8) * 20);
           roadPoint(sProp, lateral, point);
+          const nearBump = Math.abs(sProp - bumpS) < 6 && Math.sign(lateral) === Math.sign(bumpLateral || lateral);
+          const squash = nearBump ? 1 - wobble * 0.12 : 1;
           placeTree(
             point.x,
             point.z,
             hash(seed + 9) * Math.PI * 2,
             0.8 + hash(seed + 10) * 0.8,
-            0.85 + hash(seed + 11) * 0.4,
+            0.85 + hash(seed + 11) * 0.4 + (squash - 1) * 0.3,
           );
         }
 
-        // A sparse second row of smaller trees adds depth without cost.
         if (hash(seed + 12) < 0.55 && trunks.count < TREE_POOL) {
           const s2 = k * CHUNK + hash(seed + 13) * CHUNK;
           const lateral = side * (26 + hash(seed + 14) * 22);
@@ -279,14 +357,31 @@ function makeScenery(scene) {
         for (const side of [-1, 1]) {
           const sLamp = k * CHUNK + 8;
           roadPoint(sLamp, side * (ROAD.halfWidth + 1.7), point);
-          const hue = (k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff;
+          const hue = mode === 'dusk' ? 0xffd89a : ((k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff);
           placeLamp(point.x, point.z, lampIndex, hue);
           lampIndex++;
         }
       }
+
+      if (props.count < PROP_POOL && hash(k + 91) < 0.45) {
+        for (const side of [-1, 1]) {
+          if (props.count >= PROP_POOL) break;
+          const sP = k * CHUNK + 10 + hash(k * 7 + side) * 8;
+          roadPoint(sP, side * (ROAD.halfWidth + 0.8), point);
+          dummy.position.set(point.x, 0, point.z);
+          dummy.rotation.set(0, hash(k + side) * Math.PI, 0);
+          const sc = 0.8 + hash(k * 3 + side) * 0.5;
+          dummy.scale.set(sc, sc, sc);
+          dummy.updateMatrix();
+          props.setMatrixAt(props.count, dummy.matrix);
+          color.set([0xff8fab, 0x8ad2ff, 0xffd23f, 0xb7ff4d][(k + (side > 0 ? 1 : 0)) % 4]);
+          props.setColorAt(props.count, color);
+          props.count++;
+        }
+      }
     }
 
-    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, posts, bulbs]) {
+    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
@@ -294,10 +389,14 @@ function makeScenery(scene) {
 
   function reset() {
     lastChunk = NaN;
-    update(0);
+    wobble = 0;
+    bumpS = -9999;
+    update(0, 0);
   }
 
-  return { update, reset };
+  function setMode(next) { mode = next === 'dusk' ? 'dusk' : 'day'; lastChunk = NaN; }
+
+  return { update, reset, hit, setMode };
 }
 
 function makeBalloons(scene) {
@@ -353,13 +452,14 @@ function makeBalloons(scene) {
     }
   }
 
-  return { update };
+  return { update, setMode() {} };
 }
 
 function makeClouds(scene) {
   const geometry = new THREE.SphereGeometry(1, 10, 8);
   const material = new THREE.MeshStandardMaterial({ color: 0xffe0d0, roughness: 1, flatShading: true });
   const items = [];
+  let mode = 'day';
 
   for (let i = 0; i < CLOUD_COUNT; i++) {
     const group = new THREE.Group();
@@ -394,11 +494,13 @@ function makeClouds(scene) {
     }
   }
 
-  return { update };
+  function setMode(next) { mode = next === 'dusk' ? 'dusk' : 'day'; material.color.setHex(mode === 'day' ? 0xffe0d0 : 0xa8b4d8); }
+
+  return { update, setMode };
 }
 
 export function createWorld(scene) {
-  scene.fog = new THREE.Fog(FOG_COLOR, 120, 720);
+  scene.fog = new THREE.Fog(FOG_DAY, 120, 720);
 
   const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6fb98a, 1.25);
   const key = new THREE.DirectionalLight(0xfff0d0, 2.1);
@@ -407,8 +509,10 @@ export function createWorld(scene) {
   rim.position.set(-70, 50, -90);
   scene.add(hemi, key, rim);
 
-  const sky = makeSky();
-  const sun = makeSun();
+  let mode = 'day';
+  let sky = makeSky(mode);
+  let sun = makeSun(mode);
+  const duskStars = makeStarsDusk(scene);
   const mountains = makeMountains();
   scene.add(sky, sun, mountains);
 
@@ -423,20 +527,71 @@ export function createWorld(scene) {
   const scenery = makeScenery(scene);
   const balloons = makeBalloons(scene);
   const clouds = makeClouds(scene);
+  const helpers = [];
+  const helperGeo = new THREE.SphereGeometry(0.9, 12, 10);
+  for (let i = 0; i < HELPER_COUNT; i++) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(helperGeo, new THREE.MeshStandardMaterial({ color: [0xffc3dd, 0xc9f4ff, 0xfff2a8, 0xc8ffbf][i % 4], roughness: 0.7 }));
+    body.scale.set(1, 1.1, 1);
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), body.material);
+    head.position.y = 1.1;
+    g.add(head);
+    const earGeo = new THREE.SphereGeometry(0.18, 8, 8);
+    const e1 = new THREE.Mesh(earGeo, body.material); e1.position.set(-0.22, 1.55, 0); g.add(e1);
+    const e2 = new THREE.Mesh(earGeo, body.material); e2.position.set(0.22, 1.55, 0); g.add(e2);
+    scene.add(g);
+    helpers.push({ g, s: 120 + i * 240, side: i % 2 === 0 ? -1 : 1, phase: i * 0.7 });
+  }
 
   const point = new THREE.Vector3();
+
+  function applyMode(nextMode) {
+    mode = nextMode === 'dusk' ? 'dusk' : 'day';
+    const day = mode === 'day';
+    scene.fog.color.setHex(day ? FOG_DAY : FOG_DUSK);
+    scene.fog.near = day ? 120 : 90;
+    scene.fog.far = day ? 720 : 560;
+    hemi.color.setHex(day ? 0xfff1dc : 0x8ea0ff);
+    hemi.groundColor.setHex(day ? 0x6fb98a : 0x3b5a5a);
+    hemi.intensity = day ? 1.25 : 0.82;
+    key.color.setHex(day ? 0xfff0d0 : 0xbfd0ff);
+    key.intensity = day ? 2.1 : 0.9;
+    rim.color.setHex(day ? 0xbfe0ff : 0x89a8ff);
+    rim.intensity = day ? 0.7 : 0.9;
+    ground.material.color.setHex(day ? 0x6fb98a : 0x466a5e);
+
+    scene.remove(sky);
+    scene.remove(sun);
+    sky = makeSky(mode);
+    sun = makeSun(mode);
+    scene.add(sky, sun);
+    duskStars.visible = !day;
+    scenery.setMode?.(mode);
+    balloons.setMode?.(mode);
+    clouds.setMode?.(mode);
+  }
 
   function update(s, time) {
     roadPoint(s, 0, point);
     sky.position.set(point.x, 0, point.z);
-    sun.position.set(point.x + 260, 168, point.z - 640);
+    const sunOffset = mode === 'day' ? { x: 260, y: 168, z: -640 } : { x: 200, y: 185, z: -520 };
+    sun.position.set(point.x + sunOffset.x, sunOffset.y, point.z + sunOffset.z);
     mountains.position.set(point.x, 0, point.z);
     ground.position.x = point.x;
     ground.position.z = point.z;
 
-    scenery.update(s);
+    scenery.update(s, time);
     balloons.update(s, time);
     clouds.update(s, time);
+    for (const h of helpers) {
+      while (s - h.s > 60) h.s += CIRCUIT_LENGTH;
+      roadPoint(h.s, h.side * (ROAD.halfWidth + 2.2), point);
+      const cheer = Math.max(0, 1 - Math.abs(h.s - s) / 18);
+      h.g.position.set(point.x, 0.9 + Math.sin(time * 2 + h.phase) * 0.08 + cheer * 0.35, point.z);
+      h.g.rotation.y = Math.sin(time * 3 + h.phase) * 0.25;
+      h.g.scale.setScalar(1 + cheer * 0.08);
+    }
   }
 
   function reset() {
@@ -444,5 +599,7 @@ export function createWorld(scene) {
     update(0, 0);
   }
 
-  return { update, reset };
+  applyMode('day');
+
+  return { update, reset, setMode: applyMode, hit: scenery.hit, get mode() { return mode; } };
 }

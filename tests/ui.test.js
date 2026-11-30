@@ -15,7 +15,7 @@ test('minimal icon UI: #go big Play, no kicker/sentence hints/sub', () => {
   assert.ok(!html.includes('GO!'), 'not text-heavy GO!');
 });
 
-test('#mute #count #restart #end present + aria', () => {
+test('#mute #count #restart #end mode/customization present + aria', () => {
   assert.ok(html.includes('id="mute"'));
   assert.ok(html.includes('aria-label="Turn sound off"'));
   assert.ok(html.includes('id="count"'));
@@ -25,6 +25,11 @@ test('#mute #count #restart #end present + aria', () => {
   assert.ok(html.includes('id="end"'));
   assert.ok(html.includes('id="total"'));
   assert.ok(html.includes('star-icon'));
+  assert.ok(html.includes('id="mode-sun"'));
+  assert.ok(html.includes('id="mode-moon"'));
+  assert.ok(html.includes('id="paint-btn"'));
+  assert.ok(html.includes('id="hat-btn"'));
+  assert.ok(html.includes('id="horn-btn"'));
 });
 
 test('no text instructions needed; no game-over; happy finish', () => {

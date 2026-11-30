@@ -98,7 +98,7 @@ export function createAudio() {
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.value = frequency;
-    const v = Math.min(volume, 0.18); // capped comfortable volume
+    const v = Math.min(volume, 0.18);
     gain.gain.setValueAtTime(0.0001, when);
     gain.gain.linearRampToValueAtTime(v, when + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
@@ -106,6 +106,21 @@ export function createAudio() {
     gain.connect(master);
     osc.start(when);
     osc.stop(when + duration + 0.05);
+  }
+
+  function horn(kind = 'toot') {
+    if (!ctx || !running || muted) return;
+    const now = ctx.currentTime + 0.01;
+    if (kind === 'boing') { tone(220, now, 0.18, 'sine', 0.09); tone(330, now + 0.03, 0.14, 'triangle', 0.06); return; }
+    if (kind === 'bell') { tone(880, now, 0.35, 'sine', 0.08); tone(1320, now + 0.01, 0.28, 'sine', 0.05); return; }
+    tone(440, now, 0.2, 'triangle', 0.09); tone(554.37, now + 0.02, 0.18, 'triangle', 0.07);
+  }
+
+  function boing() {
+    if (!ctx || !running || muted) return;
+    const now = ctx.currentTime + 0.01;
+    tone(180, now, 0.16, 'sine', 0.06);
+    tone(260, now + 0.02, 0.12, 'triangle', 0.04);
   }
 
   function chime() {
@@ -169,7 +184,7 @@ export function createAudio() {
   }
 
   return {
-    ensure, start, update, chime, whoosh, sparkle, cheer,
+    ensure, start, update, chime, whoosh, sparkle, cheer, horn, boing,
     toggleMute, setMuted, setPaused, reset,
     get muted() { return muted; },
     get available() { return available; },

@@ -4,13 +4,16 @@ import * as THREE from 'three';
 
 import { createWorld, CHUNK } from '../src/world.js';
 
-test('world chunk-quantized + deterministic + reset + no Math.random', async () => {
+test('world chunk-quantized + deterministic + reset + mode/hit + no Math.random', async () => {
   const scene = new THREE.Scene();
   const world = createWorld(scene);
   assert.doesNotThrow(() => world.update(0, 0));
   assert.doesNotThrow(() => world.update(100, 1));
-  assert.doesNotThrow(() => world.update(100.2, 1.1)); // same chunk
+  assert.doesNotThrow(() => world.update(100.2, 1.1));
   assert.doesNotThrow(() => world.update(1000, 2));
+  assert.doesNotThrow(() => world.setMode('dusk'));
+  assert.doesNotThrow(() => world.setMode('day'));
+  assert.doesNotThrow(() => world.hit(10, 4));
   assert.doesNotThrow(() => world.reset());
   assert.equal(typeof CHUNK, 'number');
 
