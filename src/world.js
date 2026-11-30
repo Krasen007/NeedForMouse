@@ -1,0 +1,442 @@
+import * as THREE from 'three';
+import { ROAD, roadPoint } from './road.js';
+import { glowSprite } from './glow.js';
+import { hash } from './rand.js';
+
+const CHUNK = 26;
+const TREE_POOL = 96;
+const HOUSE_POOL = 14;
+const LAMP_POOL = 44;
+const BALLOON_COUNT = 6;
+const CLOUD_COUNT = 7;
+
+const FOG_COLOR = 0xf7a97a;
+
+const HOUSE_COLORS = [
+  0xffd166, 0xff8fab, 0x8ad2ff, 0xb8f26a, 0xffb26b, 0xc9a7ff, 0x7ee8c0,
+];
+
+function smoothstep(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function makeSky() {
+  const geometry = new THREE.SphereGeometry(900, 48, 32);
+  const position = geometry.attributes.position;
+  const colors = new Float32Array(position.count * 3);
+
+  const top = new THREE.Color('#1d245c');
+  const mid = new THREE.Color('#8d56c4');
+  const horizon = new THREE.Color('#ffb17a');
+  const below = new THREE.Color('#241d4f');
+  const color = new THREE.Color();
+
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i) / 900;
+    if (y >= 0) {
+      color.copy(horizon).lerp(mid, smoothstep(0.0, 0.34, y)).lerp(top, smoothstep(0.3, 0.92, y));
+    } else {
+      color.copy(horizon).lerp(below, smoothstep(0.0, 0.45, -y));
+    }
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.BackSide,
+    fog: false,
+    toneMapped: false,
+    depthWrite: false,
+  });
+  const sky = new THREE.Mesh(geometry, material);
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  return sky;
+}
+
+function makeSun() {
+  const group = new THREE.Group();
+  const halo = glowSprite(0xff9a5c, 230, 0.55);
+  const core = glowSprite(0xfff0c0, 70, 1);
+  group.add(halo, core);
+  return group;
+}
+
+function makeMountains() {
+  const group = new THREE.Group();
+  const geometry = new THREE.ConeGeometry(1, 1, 5, 1);
+
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2 + hash(i) * 0.25;
+    const distance = 430 + hash(i + 40) * 210;
+    const height = 110 + hash(i + 80) * 150;
+    const width = 170 + hash(i + 120) * 170;
+
+    const color = new THREE.Color().setHSL(
+      0.72 + hash(i + 2) * 0.06,
+      0.32 + hash(i + 6) * 0.12,
+      0.28 + hash(i + 5) * 0.1,
+    );
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({ color }),
+    );
+    mesh.scale.set(width, height, width);
+    mesh.position.set(Math.cos(angle) * distance, height / 2 - 20, Math.sin(angle) * distance);
+    mesh.rotation.y = hash(i + 9) * Math.PI;
+    group.add(mesh);
+  }
+
+  return group;
+}
+
+function instanced(geometry, material, count) {
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  return mesh;
+}
+
+function makeScenery(scene) {
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6);
+  trunkGeometry.translate(0, 1.3, 0);
+  const pineGeometryA = new THREE.ConeGeometry(1.8, 2.9, 7);
+  pineGeometryA.translate(0, 3.6, 0);
+  const pineGeometryB = new THREE.ConeGeometry(1.35, 2.5, 7);
+  pineGeometryB.translate(0, 5.35, 0);
+
+  const houseGeometry = new THREE.BoxGeometry(1, 1, 1);
+  const roofGeometry = new THREE.ConeGeometry(0.78, 1, 4);
+  roofGeometry.rotateY(Math.PI / 4);
+
+  const postGeometry = new THREE.CylinderGeometry(0.09, 0.13, 5.2, 6);
+  postGeometry.translate(0, 2.6, 0);
+  const bulbGeometry = new THREE.SphereGeometry(0.3, 10, 8);
+
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+  const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  const houseMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x2c2340, roughness: 0.9, flatShading: true });
+  const postMaterial = new THREE.MeshStandardMaterial({ color: 0x1b1a28, roughness: 0.7, metalness: 0.4 });
+  const bulbMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+
+  const trunks = instanced(trunkGeometry, trunkMaterial, TREE_POOL);
+  const pinesA = instanced(pineGeometryA, foliageMaterial, TREE_POOL);
+  const pinesB = instanced(pineGeometryB, foliageMaterial, TREE_POOL);
+  const houses = instanced(houseGeometry, houseMaterial, HOUSE_POOL);
+  const roofs = instanced(roofGeometry, roofMaterial, HOUSE_POOL);
+  const posts = instanced(postGeometry, postMaterial, LAMP_POOL);
+  const bulbs = instanced(bulbGeometry, bulbMaterial, LAMP_POOL);
+
+  scene.add(trunks, pinesA, pinesB, houses, roofs, posts, bulbs);
+
+  const lampGlows = [];
+  for (let i = 0; i < LAMP_POOL; i++) {
+    const glow = glowSprite(0xffffff, 3.6, 0.85);
+    glow.visible = false;
+    scene.add(glow);
+    lampGlows.push(glow);
+  }
+
+  let lastChunk = NaN;
+
+  function placeTree(px, pz, rotation, scale, squash) {
+    const i = trunks.count;
+    dummy.position.set(px, 0, pz);
+    dummy.rotation.set(0, rotation, 0);
+    dummy.scale.set(scale, scale * squash, scale);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+    pinesA.setMatrixAt(i, dummy.matrix);
+    pinesB.setMatrixAt(i, dummy.matrix);
+
+    color.setHSL(0.33 + hash(px * 0.37) * 0.05, 0.42, 0.22 + hash(pz * 0.21) * 0.12);
+    trunks.setColorAt(i, color);
+    color.setHSL(0.3 + hash(pz * 0.31) * 0.08, 0.5 + hash(px * 0.13) * 0.12, 0.32 + hash(px + pz) * 0.12);
+    pinesA.setColorAt(i, color);
+    pinesB.setColorAt(i, color);
+
+    trunks.count = i + 1;
+    pinesA.count = i + 1;
+    pinesB.count = i + 1;
+  }
+
+  function placeHouse(px, pz, rotation, width, depth, height) {
+    const i = houses.count;
+
+    dummy.position.set(px, height / 2, pz);
+    dummy.rotation.set(0, rotation, 0);
+    dummy.scale.set(width, height, depth);
+    dummy.updateMatrix();
+    houses.setMatrixAt(i, dummy.matrix);
+
+    const roofHeight = 1.6 + hash(px * 0.7) * 1.2;
+    dummy.position.set(px, height + roofHeight / 2, pz);
+    dummy.scale.set(width * 1.12, roofHeight, depth * 1.12);
+    dummy.updateMatrix();
+    roofs.setMatrixAt(i, dummy.matrix);
+
+    color.set(HOUSE_COLORS[Math.floor(hash(pz * 0.9) * HOUSE_COLORS.length)]);
+    houses.setColorAt(i, color);
+
+    houses.count = i + 1;
+    roofs.count = i + 1;
+  }
+
+  function placeLamp(px, pz, index, hue) {
+    const i = posts.count;
+    dummy.position.set(px, 0, pz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    posts.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(px, 5.35, pz);
+    dummy.updateMatrix();
+    bulbs.setMatrixAt(i, dummy.matrix);
+
+    color.set(hue);
+    bulbs.setColorAt(i, color);
+
+    const glow = lampGlows[index];
+    glow.visible = true;
+    glow.position.set(px, 5.35, pz);
+    glow.material.color.set(hue);
+
+    posts.count = i + 1;
+    bulbs.count = i + 1;
+  }
+
+  function update(s) {
+    const chunk = Math.floor(s / CHUNK);
+    if (chunk === lastChunk) return;
+    lastChunk = chunk;
+
+    // Reset pools; counts grow as props are placed.
+    trunks.count = pinesA.count = pinesB.count = 0;
+    houses.count = roofs.count = 0;
+    posts.count = bulbs.count = 0;
+    for (const glow of lampGlows) glow.visible = false;
+
+    const firstChunk = chunk - 2;
+    const lastChunkIndex = chunk + Math.ceil((ROAD.ahead + 60) / CHUNK);
+    let lampIndex = 0;
+
+    const point = new THREE.Vector3();
+
+    for (let k = firstChunk; k <= lastChunkIndex; k++) {
+      for (const side of [-1, 1]) {
+        const seed = k * 13 + (side > 0 ? 5 : 1);
+        const sProp = k * CHUNK + 3 + hash(seed) * (CHUNK - 6);
+        if (sProp < s - 20) continue;
+
+        if (hash(seed + 2) < 0.11) {
+          if (houses.count >= HOUSE_POOL) continue;
+          const lateral = side * (19 + hash(seed + 3) * 12);
+          roadPoint(sProp, lateral, point);
+          placeHouse(
+            point.x,
+            point.z,
+            hash(seed + 4) * Math.PI * 2,
+            4.4 + hash(seed + 5) * 2.4,
+            4 + hash(seed + 6) * 2.2,
+            2.6 + hash(seed + 7) * 1.4,
+          );
+        } else if (trunks.count < TREE_POOL) {
+          const lateral = side * (15 + hash(seed + 8) * 20);
+          roadPoint(sProp, lateral, point);
+          placeTree(
+            point.x,
+            point.z,
+            hash(seed + 9) * Math.PI * 2,
+            0.8 + hash(seed + 10) * 0.8,
+            0.85 + hash(seed + 11) * 0.4,
+          );
+        }
+
+        // A sparse second row of smaller trees adds depth without cost.
+        if (hash(seed + 12) < 0.55 && trunks.count < TREE_POOL) {
+          const s2 = k * CHUNK + hash(seed + 13) * CHUNK;
+          if (s2 >= s - 20) {
+            const lateral = side * (26 + hash(seed + 14) * 22);
+            roadPoint(s2, lateral, point);
+            placeTree(
+              point.x,
+              point.z,
+              hash(seed + 15) * Math.PI * 2,
+              0.65 + hash(seed + 16) * 0.6,
+              0.9 + hash(seed + 17) * 0.3,
+            );
+          }
+        }
+      }
+
+      if (k % 2 === 0 && lampIndex + 2 <= LAMP_POOL) {
+        for (const side of [-1, 1]) {
+          const sLamp = k * CHUNK + 8;
+          if (sLamp < s - 20) continue;
+          roadPoint(sLamp, side * (ROAD.halfWidth + 1.7), point);
+          const hue = (k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff;
+          placeLamp(point.x, point.z, lampIndex, hue);
+          lampIndex++;
+        }
+      }
+    }
+
+    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, posts, bulbs]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  return { update };
+}
+
+function makeBalloons(scene) {
+  const palette = ['#ff5fa2', '#4fe3ff', '#ffd23f', '#b7ff4d', '#b07bff', '#ff9a4d'];
+  const envelopeGeometry = new THREE.SphereGeometry(1, 16, 12);
+  const basketGeometry = new THREE.BoxGeometry(0.9, 0.7, 0.9);
+  const items = [];
+
+  for (let i = 0; i < BALLOON_COUNT; i++) {
+    const group = new THREE.Group();
+    const envelope = new THREE.Mesh(
+      envelopeGeometry,
+      new THREE.MeshStandardMaterial({ color: palette[i], roughness: 0.4, metalness: 0.05 }),
+    );
+    envelope.scale.set(2.4, 2.8, 2.4);
+    group.add(envelope);
+
+    const basket = new THREE.Mesh(
+      basketGeometry,
+      new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.9 }),
+    );
+    basket.position.y = -3.7;
+    group.add(basket);
+
+    group.scale.setScalar(1.3);
+    scene.add(group);
+
+    items.push({
+      group,
+      s: 150 + i * 120,
+      lateral: (i % 2 === 0 ? -1 : 1) * (28 + hash(i + 30) * 55),
+      height: 21 + (i % 3) * 5,
+      phase: hash(i + 40) * Math.PI * 2,
+    });
+  }
+
+  const point = new THREE.Vector3();
+
+  function update(s, time) {
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (s - item.s > 45) {
+        item.s += 120 * BALLOON_COUNT;
+        item.lateral = (hash(item.s * 0.1) > 0.5 ? -1 : 1) * (28 + hash(item.s * 0.2) * 55);
+      }
+      roadPoint(item.s, item.lateral, point);
+      item.group.position.set(
+        point.x,
+        item.height + Math.sin(time * 0.6 + item.phase) * 1.6,
+        point.z,
+      );
+      item.group.rotation.y = Math.sin(time * 0.25 + item.phase) * 0.3;
+    }
+  }
+
+  return { update };
+}
+
+function makeClouds(scene) {
+  const geometry = new THREE.SphereGeometry(1, 10, 8);
+  const material = new THREE.MeshStandardMaterial({ color: 0xffe0d0, roughness: 1, flatShading: true });
+  const items = [];
+
+  for (let i = 0; i < CLOUD_COUNT; i++) {
+    const group = new THREE.Group();
+    for (let j = 0; j < 4; j++) {
+      const puff = new THREE.Mesh(geometry, material);
+      const scale = 5 + hash(i * 7 + j) * 5;
+      puff.scale.set(scale, scale * 0.55, scale * 0.8);
+      puff.position.set((j - 1.5) * 6 + hash(i + j) * 3, hash(i * 3 + j) * 3, hash(i * 5 + j) * 4);
+      group.add(puff);
+    }
+    group.scale.setScalar(1.4);
+    scene.add(group);
+    items.push({
+      group,
+      s: 160 + i * 100,
+      lateral: (hash(i + 50) > 0.5 ? -1 : 1) * (30 + hash(i + 60) * 110),
+      height: 42 + hash(i + 70) * 16,
+      drift: hash(i + 80) * 0.02,
+    });
+  }
+
+  const point = new THREE.Vector3();
+
+  function update(s, time) {
+    for (const item of items) {
+      if (s - item.s > 80) {
+        item.s += 100 * CLOUD_COUNT;
+        item.lateral = (hash(item.s * 0.3) > 0.5 ? -1 : 1) * (30 + hash(item.s * 0.7) * 110);
+      }
+      roadPoint(item.s, item.lateral, point);
+      item.group.position.set(point.x + Math.sin(time * item.drift) * 4, item.height, point.z);
+    }
+  }
+
+  return { update };
+}
+
+export function createWorld(scene) {
+  scene.fog = new THREE.Fog(FOG_COLOR, 120, 720);
+
+  const hemi = new THREE.HemisphereLight(0xffd6bb, 0x27325a, 1.35);
+  const key = new THREE.DirectionalLight(0xffc08a, 2.3);
+  key.position.set(90, 120, 40);
+  const rim = new THREE.DirectionalLight(0x9f7bff, 1.1);
+  rim.position.set(-70, 50, -90);
+  scene.add(hemi, key, rim);
+
+  const sky = makeSky();
+  const sun = makeSun();
+  const mountains = makeMountains();
+  scene.add(sky, sun, mountains);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(3200, 3200),
+    new THREE.MeshStandardMaterial({ color: 0x2d5c49, roughness: 1, metalness: 0 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.12;
+  scene.add(ground);
+
+  const scenery = makeScenery(scene);
+  const balloons = makeBalloons(scene);
+  const clouds = makeClouds(scene);
+
+  const point = new THREE.Vector3();
+
+  function update(s, time) {
+    roadPoint(s, 0, point);
+    sky.position.set(point.x, 0, point.z);
+    sun.position.set(point.x + 260, 168, point.z - 640);
+    mountains.position.set(point.x, 0, point.z);
+    ground.position.x = point.x;
+    ground.position.z = point.z;
+
+    scenery.update(s);
+    balloons.update(s, time);
+    clouds.update(s, time);
+  }
+
+  return { update };
+}
