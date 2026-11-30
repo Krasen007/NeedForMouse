@@ -82,7 +82,20 @@ export function branchInfoAt(s, map = activeMap) {
 export function extraDriveHalfAt(s, map = activeMap) {
   const b = branchInfoAt(s, map);
   if (!b) return 0;
-  return b.env * 2.6;
+  return b.env * 2.8;
+}
+
+export function isOnShortcut(s, offset, map = activeMap) {
+  const b = branchInfoAt(s, map);
+  if (!b || b.env < 0.15) return false;
+  if (!Number.isFinite(offset)) return false;
+  return Math.sign(offset) === b.side && Math.abs(offset) > 0.9;
+}
+
+export function splitIslandAt(s, map = activeMap) {
+  const b = branchInfoAt(s, map);
+  if (!b || b.env < 0.25) return null;
+  return { center: 0, halfWidth: 0.75 * b.env, side: b.side, env: b.env };
 }
 
 function branchOffset() { return 0; }
@@ -346,15 +359,36 @@ export function createRoad(scene) {
   choiceR.material.color.setHex(0xffd166);
   for (const m of [choiceL, choiceR]) { m.position.y = 0.018; m.frustumCulled = false; scene.add(m); }
 
-  const islands = new THREE.Mesh(islandGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.9 }));
-  islands.position.y = 0.016;
+  const islands = new THREE.Mesh(islandGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.94 }));
+  islands.position.y = 0.022;
   islands.frustumCulled = false;
   scene.add(islands);
 
-  const arrows = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xfff06a, toneMapped: false, transparent: true, opacity: 0.98 }));
-  arrows.position.y = 0.024;
+  const arrows = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0x00f5ff, toneMapped: false, transparent: true, opacity: 0.98 }));
+  arrows.position.y = 0.028;
   arrows.frustumCulled = false;
   scene.add(arrows);
+
+  // 3D raised split island curbs + glowing gore bollards for explicit entrance/exit geometry
+  const curbSlotMax = 64;
+  const curbGeo = new THREE.BoxGeometry(0.95, 0.22, 3.6);
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xff5fa2, roughness: 0.5, metalness: 0.1, emissive: 0x440822, emissiveIntensity: 0.6 });
+  const curbs = new THREE.InstancedMesh(curbGeo, curbMat, curbSlotMax);
+  curbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  curbs.frustumCulled = false;
+  curbs.count = 0;
+  scene.add(curbs);
+
+  const bollardMax = 24;
+  const bollardGeo = new THREE.CylinderGeometry(0.15, 0.2, 0.85, 8);
+  bollardGeo.translate(0, 0.425, 0);
+  const bollardMat = new THREE.MeshBasicMaterial({ color: 0xfff06a, toneMapped: false });
+  const bollards = new THREE.InstancedMesh(bollardGeo, bollardMat, bollardMax);
+  bollards.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  bollards.frustumCulled = false;
+  bollards.count = 0;
+  scene.add(bollards);
+  const _dummy = new THREE.Object3D();
 
   for (const mesh of [asphalt, edgeLeft, edgeRight, dashes]) {
     mesh.frustumCulled = false;
@@ -394,15 +428,39 @@ export function createRoad(scene) {
     let rc = 0;
     let ic = 0;
     let ac = 0;
+    let curbCount = 0;
+    let bollardCount = 0;
+
+    function pushQuad(arr, idx, x0, z0, nx0, nz0, w0, x1, z1, nx1, nz1, w1, y) {
+      const o = idx * 12;
+      arr[o] = x0 - nx0 * w0; arr[o + 1] = y; arr[o + 2] = z0 - nz0 * w0;
+      arr[o + 3] = x0 + nx0 * w0; arr[o + 4] = y; arr[o + 5] = z0 + nz0 * w0;
+      arr[o + 6] = x1 - nx1 * w1; arr[o + 7] = y; arr[o + 8] = z1 - nz1 * w1;
+      arr[o + 9] = x1 + nx1 * w1; arr[o + 10] = y; arr[o + 11] = z1 + nz1 * w1;
+    }
+
+    function pushChevron(sCenter, latOffset, wingHalf = 0.95, len = 2.6, skew = 0) {
+      if (ac + 2 > DASH_SLOTS) return;
+      const sBack = sCenter - len * 0.5;
+      const sTip = sCenter + len * 0.5;
+      const tx0 = roadSlope(sBack), tz0 = roadTangentZ(sBack), inv0 = 1 / Math.hypot(tx0, tz0), nx0 = -tz0 * inv0, nz0 = tx0 * inv0;
+      const tx1 = roadSlope(sTip), tz1 = roadTangentZ(sTip), inv1 = 1 / Math.hypot(tx1, tz1), nx1 = -tz1 * inv1, nz1 = tx1 * inv1;
+      const bx = roadX(sBack) + nx0 * latOffset, bz = roadZ(sBack) + nz0 * latOffset;
+      const txP = roadX(sTip) + nx1 * (latOffset + skew), tzP = roadZ(sTip) + nz1 * (latOffset + skew);
+      // Left wing + Right wing forming a crisp forward chevron '>'
+      pushQuad(aPos, ac++, bx - nx0 * wingHalf, bz - nz0 * wingHalf, nx0, nz0, 0.22, txP, tzP, nx1, nz1, 0.14, 0.036);
+      pushQuad(aPos, ac++, bx + nx0 * wingHalf, bz + nz0 * wingHalf, nx0, nz0, 0.22, txP, tzP, nx1, nz1, 0.14, 0.036);
+    }
+
     const branches = map?.branches || [];
     for (const b of branches) {
       const start = b.center - b.len * 0.45;
       const end = b.center + b.len * 0.45;
-      for (let ss = start; ss < end && lc < DASH_SLOTS && rc < DASH_SLOTS; ss += 10) {
+      for (let ss = start; ss < end && lc < DASH_SLOTS && rc < DASH_SLOTS; ss += 9) {
         const t = (ss - start) / Math.max(1, end - start);
         const wig = Math.sin(t * Math.PI) * b.amp * 0.55;
-        const off = b.side * (1.2 + wig);
-        const len = 4.2;
+        const off = b.side * (1.5 + wig);
+        const len = 4.6;
         const sA = ss;
         const sB = ss + len;
         if (sB < base - 10 || sA > windowEnd + 10) continue;
@@ -410,65 +468,67 @@ export function createRoad(scene) {
         const txB = roadSlope(sB), tzB = roadTangentZ(sB), invB = 1 / Math.hypot(txB, tzB), nxB = -tzB * invB, nzB = txB * invB;
         const cxA = roadX(sA) + nxA * off, czA = roadZ(sA) + nzA * off;
         const cxB = roadX(sB) + nxB * off, czB = roadZ(sB) + nzB * off;
-        const opp = -off * 0.55;
+        const opp = -off * 0.6;
         const oxA = roadX(sA) + nxA * opp, ozA = roadZ(sA) + nzA * opp;
         const oxB = roadX(sB) + nxB * opp, ozB = roadZ(sB) + nzB * opp;
-        const targetPos = off > 0 ? rPos : lPos;
-        const idx = off > 0 ? rc++ : lc++;
-        const o = idx * 12;
-        targetPos[o] = cxA - nxA * 0.22; targetPos[o + 1] = 0.03; targetPos[o + 2] = czA - nzA * 0.22;
-        targetPos[o + 3] = cxA + nxA * 0.22; targetPos[o + 4] = 0.03; targetPos[o + 5] = czA + nzA * 0.22;
-        targetPos[o + 6] = cxB - nxB * 0.22; targetPos[o + 7] = 0.03; targetPos[o + 8] = czB - nzB * 0.22;
-        targetPos[o + 9] = cxB + nxB * 0.22; targetPos[o + 10] = 0.03; targetPos[o + 11] = czB + nzB * 0.22;
-        const hintPos = off > 0 ? lPos : rPos;
-        const hidx = off > 0 ? lc++ : rc++;
-        if (hidx < DASH_SLOTS) {
-          const ho = hidx * 12;
-          hintPos[ho] = oxA - nxA * 0.14; hintPos[ho + 1] = 0.028; hintPos[ho + 2] = ozA - nzA * 0.14;
-          hintPos[ho + 3] = oxA + nxA * 0.14; hintPos[ho + 4] = 0.028; hintPos[ho + 5] = ozA + nzA * 0.14;
-          hintPos[ho + 6] = oxB - nxB * 0.14; hintPos[ho + 7] = 0.028; hintPos[ho + 8] = ozB - nzB * 0.14;
-          hintPos[ho + 9] = oxB + nxB * 0.14; hintPos[ho + 10] = 0.028; hintPos[ho + 11] = ozB + nzB * 0.14;
+        // Shortcut side gets cyan (choiceL), main side gets orange (choiceR)
+        if (lc < DASH_SLOTS) pushQuad(lPos, lc++, cxA, czA, nxA, nzA, 0.26, cxB, czB, nxB, nzB, 0.26, 0.03);
+        if (rc < DASH_SLOTS) pushQuad(rPos, rc++, oxA, ozA, nxA, nzA, 0.2, oxB, ozB, nxB, nzB, 0.2, 0.028);
+
+        // Repeat speed chevrons along the shortcut lane
+        if (t > 0.18 && t < 0.82) {
+          pushChevron(ss + 2.2, off, 0.72, 2.4, 0);
         }
       }
 
-      const entryS = start + b.len * 0.12;
-      const exitS = end - b.len * 0.12;
+      // Continuous painted & 3D raised split island down the middle of the branch
+      const islStart = start + b.len * 0.12;
+      const islEnd = end - b.len * 0.12;
+      for (let is = islStart; is < islEnd; is += 5.5) {
+        if (is + 5.5 < base - 10 || is > windowEnd + 10) continue;
+        const tMid = (is + 2.75 - start) / Math.max(1, end - start);
+        const env = Math.sin(clamp(tMid, 0, 1) * Math.PI);
+        const halfW = 0.55 * env + 0.18;
+        const sA = is;
+        const sB = Math.min(islEnd, is + 4.4);
+        const txA = roadSlope(sA), tzA = roadTangentZ(sA), invA = 1 / Math.hypot(txA, tzA), nxA = -tzA * invA, nzA = txA * invA;
+        const txB = roadSlope(sB), tzB = roadTangentZ(sB), invB = 1 / Math.hypot(txB, tzB), nxB = -tzB * invB, nzB = txB * invB;
+        if (ic < DASH_SLOTS) {
+          pushQuad(iPos, ic++, roadX(sA), roadZ(sA), nxA, nzA, halfW, roadX(sB), roadZ(sB), nxB, nzB, halfW, 0.024);
+        }
+        if (curbCount < curbSlotMax && env > 0.35) {
+          const sM = (sA + sB) * 0.5;
+          _dummy.position.set(roadX(sM), 0.11, roadZ(sM));
+          _dummy.rotation.set(0, roadYaw(sM), 0);
+          _dummy.scale.set(0.75 + env * 0.45, 1, 1);
+          _dummy.updateMatrix();
+          curbs.setMatrixAt(curbCount++, _dummy.matrix);
+        }
+      }
+
+      // Explicit entrance & exit gore bollards + directional chevron arrows
+      const entryS = start + b.len * 0.08;
+      const exitS = end - b.len * 0.08;
       for (const [markS, isEntry] of [[entryS, true], [exitS, false]]) {
         if (markS < base - 20 || markS > windowEnd + 20) continue;
-        const tx = roadSlope(markS), tz = roadTangentZ(markS), inv = 1 / Math.hypot(tx, tz), nx = -tz * inv, nz = tx * inv;
-        const cx = roadX(markS), cz = roadZ(markS);
-        const islandOff = b.side * 0.55;
-        const islandHalf = 0.38;
-        const i0 = markS - 2.2, i1 = markS + 2.2;
-        const tx0 = roadSlope(i0), tz0 = roadTangentZ(i0), inv0 = 1 / Math.hypot(tx0, tz0), nx0 = -tz0 * inv0, nz0 = tx0 * inv0;
-        const tx1 = roadSlope(i1), tz1 = roadTangentZ(i1), inv1 = 1 / Math.hypot(tx1, tz1), nx1 = -tz1 * inv1, nz1 = tx1 * inv1;
-        const c0x = roadX(i0) + nx0 * islandOff, c0z = roadZ(i0) + nz0 * islandOff;
-        const c1x = roadX(i1) + nx1 * islandOff, c1z = roadZ(i1) + nz1 * islandOff;
-        if (ic < DASH_SLOTS) {
-          const io = ic++ * 12;
-          iPos[io] = c0x - nx0 * islandHalf; iPos[io + 1] = 0.022; iPos[io + 2] = c0z - nz0 * islandHalf;
-          iPos[io + 3] = c0x + nx0 * islandHalf; iPos[io + 4] = 0.022; iPos[io + 5] = c0z + nz0 * islandHalf;
-          iPos[io + 6] = c1x - nx1 * islandHalf; iPos[io + 7] = 0.022; iPos[io + 8] = c1z - nz1 * islandHalf;
-          iPos[io + 9] = c1x + nx1 * islandHalf; iPos[io + 10] = 0.022; iPos[io + 11] = c1z + nz1 * islandHalf;
+        if (bollardCount < bollardMax) {
+          _dummy.position.set(roadX(markS), 0, roadZ(markS));
+          _dummy.rotation.set(0, 0, 0);
+          _dummy.scale.set(1, 1, 1);
+          _dummy.updateMatrix();
+          bollards.setMatrixAt(bollardCount++, _dummy.matrix);
         }
-
-        const arrowOff = b.side * (isEntry ? 2.1 : 1.4);
-        const dir = isEntry ? 1 : 1;
-        const a0 = markS - 1.2 * dir;
-        const a1 = markS + 1.8 * dir;
-        const atx0 = roadSlope(a0), atz0 = roadTangentZ(a0), ainv0 = 1 / Math.hypot(atx0, atz0), anx0 = -atz0 * ainv0, anz0 = atx0 * ainv0;
-        const atx1 = roadSlope(a1), atz1 = roadTangentZ(a1), ainv1 = 1 / Math.hypot(atx1, atz1), anx1 = -atz1 * ainv1, anz1 = atx1 * ainv1;
-        const ax0 = roadX(a0) + anx0 * arrowOff, az0 = roadZ(a0) + anz0 * arrowOff;
-        const ax1 = roadX(a1) + anx1 * arrowOff, az1 = roadZ(a1) + anz1 * arrowOff;
-        if (ac < DASH_SLOTS) {
-          const ao = ac++ * 12;
-          aPos[ao] = ax0 - anx0 * 0.2; aPos[ao + 1] = 0.03; aPos[ao + 2] = az0 - anz0 * 0.2;
-          aPos[ao + 3] = ax0 + anx0 * 0.2; aPos[ao + 4] = 0.03; aPos[ao + 5] = az0 + anz0 * 0.2;
-          aPos[ao + 6] = ax1 - anx1 * 0.55; aPos[ao + 7] = 0.03; aPos[ao + 8] = az1 - anz1 * 0.55;
-          aPos[ao + 9] = ax1 + anx1 * 0.55; aPos[ao + 10] = 0.03; aPos[ao + 11] = az1 + anz1 * 0.55;
-        }
+        // Entrance arrows angle outward into shortcut & main; exit arrows angle inward to merge
+        const skew = isEntry ? b.side * 0.95 : -b.side * 0.95;
+        pushChevron(markS - 3.5, b.side * (isEntry ? 1.5 : 2.3), 0.95, 2.8, skew);
+        pushChevron(markS, b.side * (isEntry ? 2.1 : 1.7), 0.95, 2.8, skew);
       }
     }
+    curbs.count = curbCount;
+    bollards.count = bollardCount;
+    curbs.instanceMatrix.needsUpdate = true;
+    bollards.instanceMatrix.needsUpdate = true;
+
     choiceGeoL.setDrawRange(0, lc * 6);
     choiceGeoR.setDrawRange(0, rc * 6);
     islandGeo.setDrawRange(0, ic * 6);
@@ -482,6 +542,8 @@ export function createRoad(scene) {
   function setMode(mode) {
     const dusk = mode === 'dusk';
     asphalt.material.color.setHex(dusk ? ROAD_COLORS.duskAsphalt : ROAD_COLORS.asphalt);
+    asphalt.material.roughness = dusk ? 0.28 : 0.88;
+    asphalt.material.metalness = dusk ? 0.35 : 0.04;
     edgeMaterial.color.setHex(dusk ? ROAD_COLORS.duskEdge : ROAD_COLORS.edge);
     dashes.material.color.setHex(dusk ? ROAD_COLORS.duskDash : ROAD_COLORS.dash);
   }

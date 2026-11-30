@@ -6,7 +6,7 @@
  * `alpha`. Raw frame deltas are clamped to `[0, MAX_DT]` and at most
  * `MAX_SUBSTEPS` substeps run per frame to avoid spiral-of-death.
  */
-import { ROAD, extraDriveHalfAt } from './road.js';
+import { ROAD, extraDriveHalfAt, isOnShortcut, splitIslandAt } from './road.js';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_DT = 0.05;
@@ -93,12 +93,20 @@ export function stepSim(state, dt, input = {}) {
 
   offset = clamp(offset, -driveHalf, driveHalf);
 
+  const island = typeof splitIslandAt === 'function' ? splitIslandAt(finiteOr(state.s, 0)) : null;
+  if (island && Math.abs(offset) < island.halfWidth + 0.55) {
+    const side = offset >= 0 ? 1 : -1;
+    const targetLane = side * (island.halfWidth + 0.65);
+    offset += (targetLane - offset) * (1 - Math.exp(-safeDt * 10));
+  }
+
   const lateralVelocity = safeDt > 0 ? (offset - prevOffset) / safeDt : 0;
   const steerTarget = clamp(-lateralVelocity * LATERAL_STEER_GAIN, -STEER_MAX, STEER_MAX);
   const steer = finiteOr(state.steer, 0) + (steerTarget - finiteOr(state.steer, 0)) * (1 - Math.exp(-safeDt * STEER_DAMP));
 
   const time = finiteOr(state.time, 0) + safeDt;
-  const speed = SPEED_BASE + Math.sin(time * 0.35) * SPEED_VARIATION;
+  const shortcutBoost = typeof isOnShortcut === 'function' && isOnShortcut(finiteOr(state.s, 0), offset) ? 1.45 : 1;
+  const speed = (SPEED_BASE + Math.sin(time * 0.35) * SPEED_VARIATION) * shortcutBoost;
   const advance = speed * safeDt;
 
   return {

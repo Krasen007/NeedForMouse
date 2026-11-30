@@ -3,7 +3,9 @@ implement a toddler game, a simplified NeedForSpeed Heat game,
 the important thing is that the car moves with the mouse
 the car autodrives forward, the map should steer the car and and the toddler should move the mouse left and right to move the car on the screen. the game is 3d.
 
-after 2 laps the user can pick new color of the car, 
+---
+[User Request]:
+check if the following is implemented, if not implement it: after 2 laps the user can pick new color of the car, 
 the game does not start until the play button is pressed
 after 2 more laps the user can pick customization
 
@@ -15,3 +17,24 @@ User: i see there is a blue and orange path patch on the map, its not working pr
 
 ---
 User: yes make  make the shortcut entrance/exit geometry even more explicit (a visible split island/arrow decals) 
+
+also work on the visual fidelity of the game 
+The game leans heavily into a vibrant Miami motif, featuring bright sunshine during the day and neon-drenched streets at night, all backed by a fitting rock-themed soundtrack. Nighttime—especially when raining—is the visual highlight, featuring slick menus, detailed car models with animated raindrops, and dynamic lighting that looks best when blurring past at 150 mph. its destructible environments (crumbling stone walls, splintering trees, and individual crash barriers) keep the visual momentum flowing smoothly.
+
+---
+[User Request]:
+check if the following is implemented, if not implement it: after 2 laps the user can pick new color of the car, 
+the game does not start until the play button is pressed
+after 2 more laps the user can pick customization
+
+User: currently the day night cycle is not working, lets make it change automatically after 2 laps
+also remember that the win condition is not working ok. it displays the number of stars and a retry button, it should go to a new procedurally generated map. i am talking about the map path. 
+
+---
+User: i see there is a blue and orange path patch on the map, its not working properly because i do not see any logic, i guess there should have been the shortcut of the map so it should be properly fixed also i want cars coming from the back and the cars should auto try to evate the player car
+
+---
+User: yes make  make the shortcut entrance/exit geometry even more explicit (a visible split island/arrow decals) 
+
+also work on the visual fidelity of the game 
+The game leans heavily into a vibrant Miami motif, featuring bright sunshine during the day and neon-drenched streets at night, all backed by a fitting rock-themed soundtrack. Nighttime—especially when raining—is the visual highlight, featuring slick menus, detailed car models with animated raindrops, and dynamic lighting that looks best when blurring past at 150 mph. its destructible environments (crumbling stone walls, splintering trees, and individual crash barriers) keep the visual momentum flowing smoothly.

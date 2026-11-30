@@ -30,10 +30,10 @@ function makeSky(mode = 'day') {
   const colors = new Float32Array(position.count * 3);
 
   const day = mode === 'day';
-  const top = new THREE.Color(day ? '#5fa8e8' : '#0d1536');
-  const mid = new THREE.Color(day ? '#a8d4f0' : '#243067');
-  const horizon = new THREE.Color(day ? '#ffe6c2' : '#6a4d8a');
-  const below = new THREE.Color(day ? '#6fb98a' : '#1f2a2f');
+  const top = new THREE.Color(day ? '#3aa8e8' : '#09071a');
+  const mid = new THREE.Color(day ? '#8ce8f5' : '#241046');
+  const horizon = new THREE.Color(day ? '#ffe4b8' : '#b8297c');
+  const below = new THREE.Color(day ? '#5fc49a' : '#141a2e');
   const color = new THREE.Color();
 
   for (let i = 0; i < position.count; i++) {
@@ -170,6 +170,20 @@ function makeScenery(scene, getSeed = () => 1) {
   propGeo.translate(0, 0.45, 0);
   const propMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
 
+  const barrierGeo = new THREE.BoxGeometry(0.55, 0.75, 2.2);
+  barrierGeo.translate(0, 0.375, 0);
+  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true });
+
+  const DEBRIS_POOL = 48;
+  const BARRIER_POOL = 28;
+  const debrisGeo = new THREE.BoxGeometry(0.42, 0.34, 0.48);
+  const debrisMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
+  const debris = instanced(debrisGeo, debrisMat, DEBRIS_POOL);
+  const debrisState = Array.from({ length: DEBRIS_POOL }, () => ({
+    x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, life: 0,
+  }));
+  let debrisCursor = 0;
+
   const trunks = instanced(trunkGeometry, trunkMaterial, TREE_POOL);
   const pinesA = instanced(pineGeometryA, foliageMaterial, TREE_POOL);
   const pinesB = instanced(pineGeometryB, foliageMaterial, TREE_POOL);
@@ -178,8 +192,9 @@ function makeScenery(scene, getSeed = () => 1) {
   const posts = instanced(postGeometry, postMaterial, LAMP_POOL);
   const bulbs = instanced(bulbGeometry, bulbMaterial, LAMP_POOL);
   const props = instanced(propGeo, propMat, PROP_POOL);
+  const barriers = instanced(barrierGeo, barrierMat, BARRIER_POOL);
 
-  scene.add(trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props);
+  scene.add(trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props, barriers, debris);
 
   const lampGlows = [];
   for (let i = 0; i < LAMP_POOL; i++) {
@@ -261,14 +276,64 @@ function makeScenery(scene, getSeed = () => 1) {
   let bumpS = -9999;
   let bumpLateral = 0;
   let wobble = 0;
+  let lastHitBurstS = -9999;
+  const hitPt = new THREE.Vector3();
 
   function hit(s, lateral) {
     bumpS = Number.isFinite(s) ? s : bumpS;
     bumpLateral = Number.isFinite(lateral) ? lateral : bumpLateral;
     wobble = 1;
+    if (Math.abs(bumpS - lastHitBurstS) > 3.5) {
+      lastHitBurstS = bumpS;
+      const side = bumpLateral >= 0 ? 1 : -1;
+      roadPoint(bumpS + 1.5, side * (ROAD.halfWidth + 0.6), hitPt);
+      const palette = [0xff5fa2, 0x00e5ff, 0xffd23f, 0xd8dce8, 0x8a5a34];
+      for (let j = 0; j < 6; j++) {
+        const d = debrisState[debrisCursor++ % DEBRIS_POOL];
+        const h1 = hash(bumpS * 0.7 + j * 13);
+        const h2 = hash(bumpS * 1.1 + j * 19);
+        d.x = hitPt.x + (h1 - 0.5) * 0.8;
+        d.y = 0.4 + h2 * 0.6;
+        d.z = hitPt.z + (h2 - 0.5) * 0.8;
+        d.vx = side * (3 + h1 * 5) + (h2 - 0.5) * 4;
+        d.vy = 4.5 + h2 * 5.5;
+        d.vz = (h1 - 0.5) * 6;
+        d.rx = h1 * Math.PI;
+        d.ry = h2 * Math.PI;
+        d.life = 1.1;
+        color.set(palette[(j + Math.floor(h1 * 5)) % palette.length]);
+        debris.setColorAt((debrisCursor - 1) % DEBRIS_POOL, color);
+      }
+      if (debris.instanceColor) debris.instanceColor.needsUpdate = true;
+    }
+  }
+
+  function updateDebris() {
+    let active = 0;
+    const dt = 1 / 60;
+    for (let i = 0; i < DEBRIS_POOL; i++) {
+      const d = debrisState[i];
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      d.vy -= 14 * dt;
+      d.x += d.vx * dt;
+      d.y = Math.max(0.12, d.y + d.vy * dt);
+      d.z += d.vz * dt;
+      d.rx += 7 * dt;
+      d.ry += 5 * dt;
+      if (d.y <= 0.13 && d.vy < 0) d.vy = -d.vy * 0.35;
+      dummy.position.set(d.x, d.y, d.z);
+      dummy.rotation.set(d.rx, d.ry, 0);
+      dummy.scale.setScalar(Math.max(0.01, d.life));
+      dummy.updateMatrix();
+      debris.setMatrixAt(active++, dummy.matrix);
+    }
+    debris.count = active;
+    if (active > 0) debris.instanceMatrix.needsUpdate = true;
   }
 
   function update(s, time = 0) {
+    updateDebris();
     const chunk = Math.floor((Number.isFinite(s) ? s : 0) / CHUNK);
     if (chunk === lastChunk) {
       wobble = Math.max(0, wobble - 0.02);
@@ -300,6 +365,7 @@ function makeScenery(scene, getSeed = () => 1) {
     houses.count = roofs.count = 0;
     posts.count = bulbs.count = 0;
     props.count = 0;
+    barriers.count = 0;
     for (const glow of lampGlows) glow.visible = false;
 
     const firstChunk = chunk - 2;
@@ -358,10 +424,26 @@ function makeScenery(scene, getSeed = () => 1) {
         for (const side of [-1, 1]) {
           const sLamp = k * CHUNK + 8;
           roadPoint(sLamp, side * (ROAD.halfWidth + 1.7), point);
-          const hue = mode === 'dusk' ? 0xffd89a : ((k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff);
+          const hue = mode === 'dusk'
+            ? ((k / 2) % 2 === 0 ? 0xff2f7e : 0x00e5ff)
+            : ((k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff);
           placeLamp(point.x, point.z, lampIndex, hue);
           lampIndex++;
         }
+      }
+
+      if (barriers.count < BARRIER_POOL && hash(k + 57) < 0.6) {
+        const side = hash(k + 63) > 0.5 ? 1 : -1;
+        const sB = k * CHUNK + 14;
+        roadPoint(sB, side * (ROAD.halfWidth + 0.85), point);
+        dummy.position.set(point.x, 0, point.z);
+        dummy.rotation.set(0, hash(k * 5 + side) * 0.25, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        barriers.setMatrixAt(barriers.count, dummy.matrix);
+        color.set(k % 2 === 0 ? 0xff5fa2 : 0xeaf0ff);
+        barriers.setColorAt(barriers.count, color);
+        barriers.count++;
       }
 
       if (props.count < PROP_POOL && hash(k + 91) < 0.45) {
@@ -382,7 +464,7 @@ function makeScenery(scene, getSeed = () => 1) {
       }
     }
 
-    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props]) {
+    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props, barriers]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }

@@ -21,6 +21,10 @@ export function createAudio() {
   let muted = false;
   let running = false;
   let available = true;
+  let nextBeatTime = 0;
+  let beatStep = 0;
+  const ROCK_BASS = [82.41, 82.41, 98.0, 82.41, 110.0, 98.0, 123.47, 110.0];
+  const ROCK_CHORD = [164.81, 0, 196.0, 164.81, 220.0, 0, 246.94, 220.0];
 
   function ensure() {
     if (!available) return false;
@@ -78,8 +82,35 @@ export function createAudio() {
     if (!ensure()) return;
     running = true;
     const now = ctx.currentTime;
+    nextBeatTime = now + 0.05;
+    beatStep = 0;
     engineGain.gain.cancelScheduledValues(now);
     engineGain.gain.setTargetAtTime(ENGINE_GAIN, now, 0.6);
+  }
+
+  function stepRockTrack(now) {
+    if (!ctx || !master || muted) return;
+    if (nextBeatTime < now - 0.5) nextBeatTime = now;
+    while (nextBeatTime < now + 0.18) {
+      const idx = beatStep % ROCK_BASS.length;
+      const bassF = ROCK_BASS[idx];
+      const chordF = ROCK_CHORD[idx];
+      // Driving rock bassline
+      tone(bassF, nextBeatTime, 0.16, 'triangle', 0.055);
+      // Power-chord fifths (root + 5th) on accented 8th notes
+      if (chordF > 0) {
+        tone(chordF, nextBeatTime, 0.18, 'square', 0.024);
+        tone(chordF * 1.498, nextBeatTime, 0.18, 'triangle', 0.026);
+      }
+      // Kick on 0, 4; snare-click on 2, 6
+      if (idx % 4 === 0) {
+        tone(95, nextBeatTime, 0.09, 'sine', 0.06);
+      } else if (idx % 4 === 2) {
+        tone(340, nextBeatTime, 0.06, 'triangle', 0.032);
+      }
+      nextBeatTime += 0.22;
+      beatStep++;
+    }
   }
 
   function update(speed) {
@@ -90,6 +121,7 @@ export function createAudio() {
     oscA.frequency.setTargetAtTime(46 + s * 1.2, now, 0.12);
     oscB.frequency.setTargetAtTime(92 + s * 2.4, now, 0.12);
     engineFilter.frequency.setTargetAtTime(FILTER_BASE + s * FILTER_SPAN, now, 0.15);
+    stepRockTrack(now);
   }
 
   function tone(frequency, when, duration, type = 'triangle', volume = 0.12) {

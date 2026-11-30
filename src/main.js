@@ -8,7 +8,7 @@ import { createTraffic } from './traffic.js';
 import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS, TARGET_LAPS } from './race.js';
 import { createCameraRig, updateCameraRig, applyCamera, FOV, CAM_BACK, CAM_HEIGHT, LOOK_AHEAD } from './camera.js';
 import { createInput } from './input.js';
-import { createSparkleTrail, createConfetti, createSpeedLines } from './fx.js';
+import { createSparkleTrail, createConfetti, createSpeedLines, createRain } from './fx.js';
 import {
   FIXED_DT, MAX_DT, MAX_SUBSTEPS, SPEED_BASE,
   createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp,
@@ -29,6 +29,8 @@ const modeMoonBtn = document.getElementById('mode-moon');
 const paintBtn = document.getElementById('paint-btn');
 const hatBtn = document.getElementById('hat-btn');
 const hornBtn = document.getElementById('horn-btn');
+const paintPickerEl = document.getElementById('paint-picker');
+const customPickerEl = document.getElementById('custom-picker');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -77,8 +79,10 @@ const COMBO_WINDOW = 2.5;
 const sparkleTrail = createSparkleTrail(scene, { count: 28 });
 const confetti = createConfetti(scene, { count: 160 });
 const speedLines = createSpeedLines(scene, { count: 48 });
+const rain = createRain(scene, { count: 240 });
 
 let mode = 'day';
+let initialModeOffset = 0;
 let paintIndex = 0;
 let hatIndex = 0;
 const hornKinds = ['toot', 'boing', 'bell'];
@@ -90,6 +94,8 @@ function applyMode(next) {
   mode = next === 'dusk' ? 'dusk' : 'day';
   world.setMode?.(mode);
   road.setMode?.(mode);
+  car.setMode?.(mode);
+  rain.setEnabled(mode === 'dusk');
   document.body.classList.toggle('dusk', mode === 'dusk');
   modeSunBtn?.classList.toggle('active', mode === 'day');
   modeMoonBtn?.classList.toggle('active', mode === 'dusk');
@@ -156,15 +162,77 @@ function updateHudLocks() {
   if (paintBtn) { paintBtn.disabled = paintLocked; paintBtn.classList.toggle('locked', paintLocked); paintBtn.setAttribute('aria-hidden', paintLocked ? 'true' : 'false'); }
   if (hatBtn) { hatBtn.disabled = customLocked; hatBtn.classList.toggle('locked', customLocked); hatBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false'); }
   if (hornBtn) { hornBtn.disabled = customLocked; hornBtn.classList.toggle('locked', customLocked); hornBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false'); }
+  if (paintLocked) paintPickerEl?.classList.add('hidden');
+  if (customLocked) customPickerEl?.classList.add('hidden');
 }
 
-if (restartBtn) {
-  restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace({ nextMap: true }); });
+function buildPickers() {
+  if (paintPickerEl) {
+    paintPickerEl.innerHTML = '';
+    CAR_PAINTS.forEach((hex, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch-btn' + (idx === paintIndex ? ' active' : '');
+      btn.style.background = '#' + hex.toString(16).padStart(6, '0');
+      btn.setAttribute('aria-label', `Color ${idx + 1}`);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!state.unlockPaint) return;
+        paintIndex = idx;
+        car.setPaint(CAR_PAINTS[paintIndex]);
+        audio.sparkle();
+        paintPickerEl.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
+      });
+      paintPickerEl.appendChild(btn);
+    });
+  }
+  if (customPickerEl) {
+    customPickerEl.innerHTML = '';
+    const hatIcons = {
+      none: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#171331" stroke-width="2.5"/><path d="M7 17L17 7" stroke="#171331" stroke-width="2.5"/></svg>',
+      star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8L6.7 19.5l1-6L3.4 9.3l6-.9z" fill="#ffd23f"/></svg>',
+      heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.6 12 20 12 20z" fill="#ff5fa2"/></svg>',
+      flower: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" fill="#ff8bd1"/><circle cx="17" cy="11" r="3" fill="#ff8bd1"/><circle cx="15" cy="16" r="3" fill="#ff8bd1"/><circle cx="9" cy="16" r="3" fill="#ff8bd1"/><circle cx="7" cy="11" r="3" fill="#ff8bd1"/><circle cx="12" cy="12" r="2.8" fill="#ffd23f"/></svg>',
+    };
+    CAR_HATS.forEach((h, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'custom-chip' + (idx === hatIndex ? ' active' : '');
+      btn.innerHTML = hatIcons[h] || '';
+      btn.setAttribute('aria-label', `Hat ${h}`);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!state.unlockCustomize) return;
+        hatIndex = idx;
+        car.setHat(CAR_HATS[hatIndex]);
+        audio.sparkle();
+        customPickerEl.querySelectorAll('.custom-chip').forEach((el, i) => {
+          if (i < CAR_HATS.length) el.classList.toggle('active', i === hatIndex);
+        });
+      });
+      customPickerEl.appendChild(btn);
+    });
+  }
 }
-modeSunBtn?.addEventListener('click', (e) => { e.stopPropagation(); applyMode('day'); });
-modeMoonBtn?.addEventListener('click', (e) => { e.stopPropagation(); applyMode('dusk'); });
-paintBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockPaint) return; paintIndex = (paintIndex + 1) % CAR_PAINTS.length; car.setPaint(CAR_PAINTS[paintIndex]); audio.sparkle(); });
-hatBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockCustomize) return; hatIndex = (hatIndex + 1) % CAR_HATS.length; car.setHat(CAR_HATS[hatIndex]); audio.sparkle(); });
+buildPickers();
+
+if (restartBtn) {
+  restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace({ nextMap: true, keepPlaying: true }); });
+}
+modeSunBtn?.addEventListener('click', (e) => { e.stopPropagation(); initialModeOffset = 0; applyMode('day'); });
+modeMoonBtn?.addEventListener('click', (e) => { e.stopPropagation(); initialModeOffset = 1; applyMode('dusk'); });
+paintBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!state.unlockPaint) return;
+  customPickerEl?.classList.add('hidden');
+  paintPickerEl?.classList.toggle('hidden');
+});
+hatBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!state.unlockCustomize) return;
+  paintPickerEl?.classList.add('hidden');
+  customPickerEl?.classList.toggle('hidden');
+});
 hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockCustomize) return; hornIndex = (hornIndex + 1) % hornKinds.length; audio.horn(hornKinds[hornIndex]); });
 
 window.addEventListener('keydown', (event) => {
@@ -198,6 +266,14 @@ const camRig = createCameraRig();
 
 function startGame() {
   if (state.started) return;
+  sim = createSimState();
+  prev = snapshot(sim);
+  curr = snapshot(sim);
+  state.s = 0;
+  state.offset = 0;
+  state.steer = 0;
+  state.time = 0;
+  state.speed = SPEED_BASE;
   state.started = true;
   document.body.classList.add('started');
   if (startEl) startEl.classList.add('hidden');
@@ -219,14 +295,14 @@ function applyMap(seed) {
   return map;
 }
 
-function restartRace({ nextMap = false } = {}) {
+function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   if (nextMap) state.mapSeed = (Number.isFinite(state.mapSeed) ? state.mapSeed : 1) + 1;
   else state.mapSeed = Number.isFinite(state.mapSeed) ? state.mapSeed : 1;
 
   state.s = 0;
   state.offset = 0;
   state.steer = 0;
-  state.score = 0;
+  if (!keepPlaying) state.score = 0;
   state.time = 0;
   state.speed = SPEED_BASE;
   state.phase = 'running';
@@ -240,18 +316,22 @@ function restartRace({ nextMap = false } = {}) {
 
   restartRaceFromModule(race);
 
-  if (countEl) countEl.textContent = '0';
-  combo = 0;
-  comboTimer = 0;
-  stars.setBurstScale(1);
+  if (!keepPlaying) {
+    if (countEl) countEl.textContent = '0';
+    combo = 0;
+    comboTimer = 0;
+    stars.setBurstScale(1);
+  }
 
   stars.reset();
   traffic.reset();
   road.reset();
   world.reset();
 
-  input.reset();
-  input.clearKeys();
+  if (!keepPlaying) {
+    input.reset();
+    input.clearKeys();
+  }
 
   cameraSnap = true;
   camRig.ready = false;
@@ -259,11 +339,11 @@ function restartRace({ nextMap = false } = {}) {
   stepper.reset();
   lastFrame = performance.now();
 
-  state.started = false;
+  state.started = !!keepPlaying;
   finishedShown = false;
-  document.body.classList.remove('started');
+  document.body.classList.toggle('started', state.started);
   if (endEl) { endEl.classList.add('hidden'); endEl.classList.remove('shown'); }
-  if (startEl) startEl.classList.remove('hidden');
+  if (startEl) startEl.classList.toggle('hidden', state.started);
 
   audio.reset();
   if (totalEl) totalEl.textContent = String(state.score);
@@ -280,14 +360,17 @@ let curr = snapshot(sim);
 
   const stepper = createStepper((dt) => {
     prev = curr;
+    if (!state.started) {
+      // Do not start driving or advancing the race until Play is pressed
+      world.update(0, 0);
+      return;
+    }
     sim = stepSim(sim, dt, { u: input.u(), keyTarget: input.keyTarget() });
     curr = snapshot(sim);
 
-    if (state.started) {
-      const lapNow = Math.floor((Number.isFinite(curr.s) ? curr.s : 0) / CIRCUIT_LENGTH);
-      state.laps = lapNow;
-      advanceRace(race, dt, { lapNow });
-    }
+    const lapNow = Math.floor((Number.isFinite(curr.s) ? curr.s : 0) / CIRCUIT_LENGTH);
+    state.laps = lapNow;
+    advanceRace(race, dt, { lapNow });
     state.phase = race.phase;
 
     stars.update(dt, curr.s, curr.offset, curr.time);
@@ -390,20 +473,30 @@ function tick(now) {
   applyCamera(camera, camRig, { speed: presented.speed, baseFov: FOV });
 
   speedLines.update(renderDt, presented.speed, camera);
+  rain.update(renderDt, camera);
   audio.update(presented.speed);
   confetti.update(renderDt);
 
   if (state.started && race.phase === 'finished' && !finishedShown) {
     finishedShown = true;
     state.totalLaps = (Number.isFinite(state.totalLaps) ? state.totalLaps : 0) + 1;
+    const justUnlockedPaint = !state.unlockPaint && state.totalLaps >= 2;
+    const justUnlockedCustom = !state.unlockCustomize && state.totalLaps >= 4;
     if (state.totalLaps >= 2) state.unlockPaint = true;
     if (state.totalLaps >= 4) state.unlockCustomize = true;
-    const autoMode = Math.floor(state.totalLaps / 2) % 2 === 0 ? 'day' : 'dusk';
+    const autoMode = (Math.floor(state.totalLaps / 2) + initialModeOffset) % 2 === 0 ? 'day' : 'dusk';
     applyMode(autoMode);
     updateHudLocks();
+    if (justUnlockedPaint) {
+      customPickerEl?.classList.add('hidden');
+      paintPickerEl?.classList.remove('hidden');
+    } else if (justUnlockedCustom) {
+      paintPickerEl?.classList.add('hidden');
+      customPickerEl?.classList.remove('hidden');
+    }
     audio.cheer();
     confetti.burst(carPoint.x, 1, carPoint.z);
-    restartRace({ nextMap: true });
+    restartRace({ nextMap: true, keepPlaying: true });
   }
   if (race.phase !== 'finished') finishedShown = false;
 

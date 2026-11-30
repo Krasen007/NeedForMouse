@@ -111,6 +111,14 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
       tip.position.set(x, 0.48, 2.22);
       visual.add(tip);
     }
+    // Fender arch flares & A-pillar windshield surround (model-procedural-3d-cars)
+    for (const x of [-1.08, 1.08]) {
+      for (const z of [-CAR.wheelbase / 2, CAR.wheelbase / 2]) {
+        add(rounded(0.24, 0.24, 1.05, 0.06, 2), trim, x, 0.68, z);
+      }
+    }
+    add(rounded(0.08, 0.48, 0.08, 0.02, 2), trim, -0.88, 1.44, -0.5);
+    add(rounded(0.08, 0.48, 0.08, 0.02, 2), trim, 0.88, 1.44, -0.5);
   }
 
   // Lamps sit in dark housings with a bright inner element (headlamp signature kept).
@@ -120,6 +128,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   add(rounded(0.5, 0.1, 0.07, 0.03, seg), headlight, 0.68, 0.98, -2.2);
   add(rounded(1.6, 0.1, 0.07, 0.03, seg), taillight, 0, 0.98, 2.19);
 
+  const headBeams = [];
   if (!traffic) {
     const headGlowL = glowSprite(0xfff0bd, 1.7, 0.9);
     headGlowL.position.set(-0.68, 0.98, -2.28);
@@ -128,6 +137,25 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     const tailGlow = glowSprite(0xff2a4e, 2.1, 0.8);
     tailGlow.position.set(0, 0.98, 2.3);
     visual.add(headGlowL, headGlowR, tailGlow);
+
+    const beamGeo = new THREE.ConeGeometry(1.6, 9, 14, 1, true);
+    beamGeo.rotateX(-Math.PI / 2);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    for (const x of [-0.68, 0.68]) {
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(x, 0.72, -6.7);
+      beam.visible = false;
+      visual.add(beam);
+      headBeams.push(beam);
+    }
   }
 
   // Wheels: shared geometry, per-corner pivot for steering + spin group; anchors = CAR.
@@ -140,6 +168,10 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   hubGeo.rotateZ(Math.PI / 2);
 
   const wheels = [];
+  const rotorGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12);
+  rotorGeo.rotateZ(Math.PI / 2);
+  const rotorMat = new THREE.MeshStandardMaterial({ color: 0x8894a8, roughness: 0.3, metalness: 0.85 });
+  const caliperMat = new THREE.MeshStandardMaterial({ color: 0xff2f7e, roughness: 0.4, metalness: 0.2 });
   function addWheel(x, z, steerable) {
     const pivot = new THREE.Group();
     pivot.position.set(x, CAR.tireRadius, z);
@@ -148,6 +180,10 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     spin.add(new THREE.Mesh(tireGeo, rubber));
     spin.add(new THREE.Mesh(rimGeo, rim));
     spin.add(new THREE.Mesh(hubGeo, accent));
+    if (!traffic) {
+      const rotor = new THREE.Mesh(rotorGeo, rotorMat);
+      spin.add(rotor);
+    }
     root.add(pivot);
     wheels.push({ pivot, spin, steerable });
   }
@@ -248,6 +284,28 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     }
   }
 
+  // Animated raindrops on the car body during night rain
+  const rainDrops = [];
+  if (!traffic) {
+    const dropGeo = new THREE.SphereGeometry(0.032, 6, 4);
+    const dropMat = new THREE.MeshBasicMaterial({ color: 0xd4f7ff, transparent: true, opacity: 0.78, toneMapped: false });
+    for (let i = 0; i < 16; i++) {
+      const drop = new THREE.Mesh(dropGeo, dropMat);
+      drop.visible = false;
+      visual.add(drop);
+      rainDrops.push({ mesh: drop, x: ((i % 4) - 1.5) * 0.44, z0: -1.6 + Math.floor(i / 4) * 0.9, phase: i * 0.43 });
+    }
+  }
+  let mode = 'day';
+  function setMode(nextMode) {
+    mode = nextMode === 'dusk' ? 'dusk' : 'day';
+    const dusk = mode === 'dusk';
+    for (const b of headBeams) b.visible = dusk;
+    for (const d of rainDrops) d.mesh.visible = dusk;
+    paint.roughness = dusk ? 0.14 : 0.34;
+    paint.metalness = dusk ? 0.36 : 0.18;
+  }
+
   let spinAngle = 0;
   let sparkleIntensity = 0;
 
@@ -320,6 +378,17 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
 
     // underglow pulses gently with motion, capped
     underglow.material.opacity = clamp(0.42 + inten * 0.15, 0, 0.6);
+
+    if (mode === 'dusk' && rainDrops.length > 0) {
+      for (let i = 0; i < rainDrops.length; i++) {
+        const rd = rainDrops[i];
+        const slide = ((safeTime * 1.4 + rd.phase) % 1);
+        const z = rd.z0 + slide * 0.65;
+        const y = z < -0.5 ? 1.24 : z < 1.2 ? 1.83 : 1.15;
+        rd.mesh.position.set(rd.x + Math.sin(safeTime * 3 + i) * 0.03, y, z);
+        rd.mesh.scale.set(0.8, 0.45, 1.5);
+      }
+    }
   }
 
   return {
@@ -327,6 +396,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     update,
     setPaint,
     setHat,
+    setMode,
     get hat() { return hat; },
     get sparkleIntensity() { return sparkleIntensity; },
     get spinAngle() { return spinAngle; },

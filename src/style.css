@@ -126,12 +126,101 @@ body.started #hud {
   transition: opacity 0.55s ease, visibility 0.55s;
   z-index: 10;
 }
-.start-card { display:flex; flex-direction:column; align-items:center; gap: 24px; }
-.mode-picker { display:flex; gap: 14px; }
-.mode-btn { width: 74px; height: 74px; border-radius: 50%; border: 4px solid rgba(23,19,49,0.15); background: rgba(255,255,255,0.8); cursor:pointer; display:grid; place-items:center; transition: transform .12s ease, box-shadow .2s ease; }
+.start-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 28px 34px;
+  border-radius: 36px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(255, 240, 224, 0.56));
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 20px 50px rgba(23, 19, 49, 0.18),
+    0 0 40px rgba(0, 229, 255, 0.25);
+  backdrop-filter: blur(12px);
+  transition: background 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+}
+body.dusk .start-card {
+  background: linear-gradient(145deg, rgba(24, 18, 52, 0.78), rgba(45, 20, 74, 0.68));
+  border-color: rgba(0, 229, 255, 0.45);
+  box-shadow:
+    0 20px 60px rgba(8, 4, 24, 0.6),
+    0 0 42px rgba(255, 47, 126, 0.38);
+}
+.mode-picker { display: flex; gap: 16px; }
+.mode-btn {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border: 4px solid rgba(23, 19, 49, 0.15);
+  background: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s ease, box-shadow 0.22s ease, background 0.3s ease;
+}
+body.dusk .mode-btn {
+  background: rgba(25, 20, 54, 0.85);
+  border-color: rgba(126, 243, 255, 0.35);
+}
 .mode-btn svg { width: 48px; height: 48px; }
-.mode-btn.active { box-shadow: 0 0 0 6px rgba(255,211,77,0.35); transform: scale(1.04); }
-body.dusk { background: #201a3a; }
+.mode-btn.active { box-shadow: 0 0 0 6px rgba(255, 211, 77, 0.45), 0 0 22px rgba(255, 47, 126, 0.35); transform: scale(1.06); }
+body.dusk { background: #140f2d; }
+body.dusk #score,
+body.dusk .hud-btn,
+body.dusk #mute {
+  background: rgba(22, 17, 46, 0.78);
+  border-color: rgba(0, 229, 255, 0.42);
+  color: #fff6e6;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(255, 47, 126, 0.25);
+}
+body.dusk #mute svg { fill: #fff6e6; stroke: #fff6e6; }
+
+/* ---------- Unlockable Color & Customization Trays ---------- */
+
+.picker-tray {
+  position: absolute;
+  top: max(84px, calc(env(safe-area-inset-top) + 66px));
+  right: max(20px, env(safe-area-inset-right));
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 3px solid rgba(23, 19, 49, 0.18);
+  box-shadow: 0 10px 30px rgba(10, 6, 30, 0.22), 0 0 24px rgba(0, 229, 255, 0.3);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+body.dusk .picker-tray {
+  background: rgba(22, 17, 46, 0.86);
+  border-color: rgba(0, 229, 255, 0.5);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5), 0 0 26px rgba(255, 47, 126, 0.4);
+}
+.picker-tray.hidden {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.95);
+  pointer-events: none;
+}
+.swatch-btn, .custom-chip {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.12s ease, box-shadow 0.18s ease;
+  background: rgba(255, 255, 255, 0.9);
+}
+.swatch-btn:hover, .custom-chip:hover { transform: scale(1.12); }
+.swatch-btn.active, .custom-chip.active {
+  box-shadow: 0 0 0 4px #ff2f7e, 0 0 16px rgba(0, 229, 255, 0.7);
+  transform: scale(1.08);
+}
+.custom-chip svg { width: 22px; height: 22px; }
 
 #start.hidden,
 body.started #start {

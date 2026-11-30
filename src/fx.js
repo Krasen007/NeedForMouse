@@ -181,3 +181,65 @@ export function createConfetti(scene, { count = 160 } = {}) {
 
   return { burst, update, get count() { return count; } };
 }
+
+/** High-speed 3D rain streaks for Miami night mode; bounded pool; deterministic. */
+export function createRain(scene, { count = 240 } = {}) {
+  const drops = new Array(count);
+  for (let i = 0; i < count; i++) {
+    drops[i] = {
+      x: (hash(i * 3 + 1) - 0.5) * 38,
+      y: hash(i * 3 + 2) * 18,
+      z: (hash(i * 3 + 3) - 0.5) * 44,
+      vy: 26 + hash(i + 7) * 14,
+      len: 0.7 + hash(i + 13) * 0.7,
+    };
+  }
+  const positions = new Float32Array(count * 2 * 3);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  const material = new THREE.LineBasicMaterial({
+    color: 0xa6e9ff,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    fog: false,
+  });
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.frustumCulled = false;
+  lines.visible = false;
+  scene.add(lines);
+
+  let enabled = false;
+  const dir = new THREE.Vector3();
+  const base = new THREE.Vector3();
+
+  function setEnabled(v) {
+    enabled = !!v;
+    lines.visible = enabled;
+  }
+
+  function update(dt, camera) {
+    if (!enabled || !camera) return;
+    const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    camera.getWorldDirection(dir);
+    base.copy(camera.position).addScaledVector(dir, 14);
+    for (let i = 0; i < count; i++) {
+      const d = drops[i];
+      d.y -= d.vy * safeDt;
+      if (d.y < -1) d.y += 19;
+      const wx = base.x + d.x;
+      const wy = Math.max(0.05, d.y);
+      const wz = base.z + d.z;
+      const o = i * 6;
+      positions[o] = wx;
+      positions[o + 1] = wy;
+      positions[o + 2] = wz;
+      positions[o + 3] = wx - dir.x * d.len * 0.6;
+      positions[o + 4] = wy + d.len;
+      positions[o + 5] = wz - dir.z * d.len * 0.6;
+    }
+    geometry.attributes.position.needsUpdate = true;
+  }
+
+  return { setEnabled, update, get enabled() { return enabled; } };
+}

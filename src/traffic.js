@@ -17,7 +17,7 @@ export const TRAFFIC_POOL = 8;
 export const TRAFFIC_ONCOMING = 4;
 export const TRAFFIC_FROM_BEHIND = 4;
 export const ONCOMING_SPEED = 9;
-export const BEHIND_SPEED = 14;
+export const BEHIND_SPEED = 34;
 export const TRAFFIC_LANE = 2.6; // metres right of center; oncoming uses opposite lane
 export const FADE_IN = 0.6; // seconds
 export const WHOOSH_RANGE = 6; // gentle soft whoosh proximity; no collision
@@ -107,24 +107,38 @@ export function createTraffic(scene, { onPass } = {}) {
 
       if (slot.oncoming) {
         slot.s = wrapCircuit(slot.s - slot.speed * safeDt);
-        slot.targetLane = -TRAFFIC_LANE;
+        const aheadDist = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+        const lateralGap = Math.abs(slot.lane - po);
+        if (aheadDist < 48 && lateralGap < 2.4) {
+          slot.targetLane = po <= -0.5 ? TRAFFIC_LANE * 0.5 : -TRAFFIC_LANE;
+        } else {
+          slot.targetLane = -TRAFFIC_LANE;
+        }
       } else {
         slot.s = wrapCircuit(slot.s + slot.speed * safeDt);
-        const ds = (ps - slot.s + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
-        const behindDist = ds > CIRCUIT_LENGTH / 2 ? CIRCUIT_LENGTH - ds : ds;
-        const approachingFromBehind = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH > CIRCUIT_LENGTH - 90;
+        const aheadDist = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+        const behindDist = (ps - slot.s + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+        if (aheadDist > 160 && aheadDist < CIRCUIT_LENGTH - 130 && slot.age > 2) {
+          // Recycle far-ahead overtaking car back behind the player with smooth fade-in
+          slot.s = wrapCircuit(ps - 65 - hash(slot.index * 13 + Math.floor(time) + mapSeed) * 45);
+          slot.age = 0;
+          slot.fade = 0;
+          slot.passed = false;
+        }
+        const approachingFromBehind = behindDist > 0 && behindDist < 42;
+        const besidePlayer = aheadDist < 12 || behindDist < 12;
         const lateralGap = Math.abs(slot.lane - po);
-        if (approachingFromBehind && behindDist < 30 && lateralGap < 2.2) {
-          slot.targetLane = po >= 0 ? -TRAFFIC_LANE : TRAFFIC_LANE;
-        } else if (behindDist > 45) {
+        if ((approachingFromBehind || besidePlayer) && lateralGap < 2.6) {
+          slot.targetLane = po >= 0 ? -(TRAFFIC_LANE + 0.7) : (TRAFFIC_LANE + 0.7);
+        } else if (behindDist > 55 && aheadDist > 30) {
           slot.targetLane = TRAFFIC_LANE;
         }
       }
 
       const prevLane = slot.lane;
-      slot.lane += (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 2.8));
-      slot.lane = clamp(slot.lane, -(ROAD.driveHalf - 1.2), ROAD.driveHalf - 1.2);
-      slot.steer = clamp((slot.lane - prevLane) / Math.max(1e-3, safeDt) * 0.03, -0.35, 0.35);
+      slot.lane += (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 4.2));
+      slot.lane = clamp(slot.lane, -(ROAD.driveHalf - 1.0), ROAD.driveHalf - 1.0);
+      slot.steer = clamp((slot.lane - prevLane) / Math.max(1e-3, safeDt) * 0.04, -0.35, 0.35);
 
       roadPoint(slot.s, slot.lane, point);
       const playerPoint = roadPoint(ps, po, new THREE.Vector3());

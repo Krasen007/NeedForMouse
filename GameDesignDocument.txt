@@ -1,53 +1,56 @@
 read SKILL.md
 
-# Need for Mouse — Toddler Edition
+# Need for Mouse — Miami Edition
 
-A simplified, no-failure Need-for-Speed-Heat toddler game. **Core is unchanged:** the car **autodrives forward**; the toddler moves the **mouse/pointer left/right to steer laterally**; the map (closed circuit) steers the car; **no crashing, no resetting to zero, no punishing buzzers**; the game is **3D** (vanilla JS ES modules + three.js + Vite). Mouse, trackpad, touch, and keyboard (Left/Right or A/D) all steer with pointer events, smooth clamping, forgiving edge zones, pointerleave/cancel hold-last, blur/visibilitychange reset, and a width guard.
+A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with a vibrant Miami motif. **Core is unchanged:** the car **autodrives forward** once the Play button is pressed; the player moves the **mouse/pointer left/right to steer laterally**; the map (closed circuit) steers the car; **no crashing, no resetting to zero, no punishing buzzers**; the game is **3D** (vanilla JS ES modules + three.js + Vite). Mouse, trackpad, touch, and keyboard (Left/Right or A/D) all steer with pointer events, smooth clamping, forgiving edge zones, pointerleave/cancel hold-last, blur/visibilitychange reset, and a width guard.
 
-## World
-- **Bright daylight default / soft starry dusk option** for strong figure-ground contrast. Start screen has big Sun/Moon icons; Sun = bright daylight (default), Moon = soft starry dusk with glowing road edges and extra sparkles. Both earn the same stars; no currency, no rep, no grind.
-- **Road palette**: lighter asphalt; bold clean neon road edges; bright dashes; dusk mode swaps to softer asphalt and brighter cyan edge glow. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
-- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a deterministic periodic layout with sharper smooth chicanes/hairpins and **several real shortcut shoulder zones** (left/right path choices that widen drivable space at branch zones) so the toddler can pick a side; shortcut zones are visually cued with bright left/right road markers, plus **explicit split-island and arrow decals** at entrances/exits. `roadPoint(s+L)=roadPoint(s)`, periodic tangent/slope sampling, road slope analytic/numeric-safe. Sprint-like circuit feel; modest speed **SPEED_BASE=24**, tiny variation ±1; no speed loss for edge or traffic.
-- **Scenery**: bright sky; gentle horizon fog; rounded, colorful, friendly, unbranded scenery (trees, houses, lamps, balloons, clouds); hashed `InstancedMesh` pools; chunk-quantized deterministic rebuilds; no `Math.random`. Dusk adds moon/stars and warmer lamp glow.
-- **Squishy, bouncy scenery**: small roadside props wobble/boing/squish when the car drifts near the edge; trees sway gently; no debris, no breaking walls, no harsh crunch sounds. Soft bumpers/edge cushion keep the car on road.
+## World (Miami Day & Neon Rainy Night)
+- **Bright Miami Sunshine default / Neon Rainy Night (`dusk`)** that **auto-cycles every 2 completed laps** (and can be previewed from the start screen Sun/Moon icons).
+- **Road palette**: lighter asphalt in daytime; **wet-look reflective asphalt** (`roughness: 0.28, metalness: 0.35`) with electric cyan/magenta neon edges at night. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
+- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a deterministic periodic layout with sharper smooth chicanes/hairpins and **working shortcut branch zones** (`branchInfoAt`, `isOnShortcut`, `splitIslandAt`).
+  - Shortcut zones feature **explicit 3D raised split-island curbs, glowing gore bollards, color-coded cyan/orange lane strips, and crisp chevron arrow decals** at entrances, along the shortcut, and at exits.
+  - Taking the shortcut lane (`isOnShortcut`) grants a **1.45x speed boost**, while the center split island smoothly guides the car into either the shortcut or main lane.
+- **Scenery & Destructibles**: vibrant Miami sky gradients, golden sun / moonlit stars, pastel Art Deco houses, trees, neon streetlamps, hot-air balloons, clouds, and **3D streaking rain** (`createRain`) during night mode. Individual roadside **crash barriers and props** shatter into tumbling **3D debris** (`DEBRIS_POOL = 48`) when brushed at the road edge (`world.hit`), keeping visual momentum flowing smoothly with zero speed penalty.
 - **Friendly helpers**: silent cute roadside mascots cheer/wave with animation when the car passes; no dialogue, no text.
 
 ## Player car
-- Original procedural **friendly rounded coupe**, one measured chassis (metres, +Y up, +Z nose): length 4.4, width 2.3, wheelbase 2.62, track 1.96, tire radius 0.5, tire width 0.36; reuse `CAR` + wheel anchors; clean lamps; ground shadow; cyan underglow.
-- **Simple customization, no shop**: big icon buttons cycle car paint color, hat/sticker (none/star/heart/flower), and horn sound (toot/boing/bell). Free, instant, no prices, no unlocking, no stat screens.
+- Original procedural **Miami coupe** built with `model-procedural-3d-cars` hard points (metres, +Y up, +Z nose): length 4.4, width 2.3, wheelbase 2.62, track 1.96, tire radius 0.5, tire width 0.36; reuse `CAR` + wheel anchors; fender arch flares, A-pillars, brake rotors, recessed lamps, ground shadow, cyan underglow, **night headlight beam cones**, and **animated raindrops** on the car body during night rain.
+- **Progressive Unlockable Customization**:
+  - After **2 laps**, the **car color picker** (`#paint-btn` + `#paint-picker` swatch tray) unlocks and pops open so the player can pick a new car color.
+  - After **4 laps** (2 more laps), **hat & horn customization** (`#hat-btn`, `#horn-btn`, `#custom-picker` tray) unlocks and pops open.
 - **Steering:** one damped steering value `steer` clamp ±0.42; `u=clamp(pointer+keys,-1,1)`; targetOffset=u·driveHalf; offset damp; lateral-velocity steering; body roll `-steer·0.22`; front-wheel angle `steer·1.05`; same presented pose for car + camera.
-- **Auto-drift as pure fun**: on curves the car gets a gentle automatic lean/slide feel with extra sparkle; no brake/throttle toggles, mouse/touch steering only.
-- **Instant feedback to tiny movements:** gentle capped under-car sparkle (and Sparkle Streak rainbow trail) reusing glow texture, intensity from steer/lateral velocity/curve drift; no full-screen noise.
-- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing on edge bump.
+- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge bump.
 - Wheel spin from simulated distance; render-only update.
 
-## Traffic (ghosted, friendly)
-- Pooled **`TRAFFIC_POOL=8`** procedural **friendly rounded cartoon cars**, shared `CAR` + wheel anchors, reduced detail, no brands, no aggressive looks; deterministic `hash`.
-- **Oncoming** cars: opposite lane, `yaw=roadYaw+π`, `s` decreasing; **from-behind** cars: forward lane, spawned behind, `s` increasing faster than player and they **auto-evade the player lane** when approaching from behind (gentle lane shift, no collision).
-- **Ghosted: no collisions**, no player mutation, no score/speed effect; just glides through with a **soft whoosh + tiny sparkle**; **fade in on spawn** (no pop-in); `reset()`.
+## Traffic (ghosted, evasive)
+- Pooled **`TRAFFIC_POOL=8`** procedural cartoon cars, shared `CAR` + wheel anchors, reduced detail, deterministic `hash`.
+- **Oncoming** cars (`TRAFFIC_ONCOMING=4`): opposite lane, `yaw=roadYaw+π`, `s` decreasing (`ONCOMING_SPEED=9`), gently evading if the player enters their lane.
+- **From-behind** cars (`TRAFFIC_FROM_BEHIND=4`): forward lane, `BEHIND_SPEED=34` (faster than `SPEED_BASE=24`) so they actively catch up from behind, recycle behind the player when far ahead, and **auto-evade the player's lane** when approaching or passing.
+- **Ghosted: no collisions**, no player mutation, no score/speed effect; glides past with a **soft whoosh + tiny sparkle**; **fade in on spawn**; `reset()`.
 
 ## Collectibles (Sparkle Streak)
 - **COUNT=14**, **SPACING=52**, **FIRST=80**, **COLLECT_RADIUS=4.0**; gentle arcs across sharp curves; adapted to `CIRCUIT_LENGTH`; deterministic placement; gentle magnetism; clamp inside road; `reset()`.
-- Bright star + glow; **bright sparkle burst + short pleasant chime**; **Sparkle Streak:** collecting in a row makes each burst bigger + a slow-fading rainbow trail; **no penalty, no lost stars, no scoring change**; bounded burst pool; no `Math.random`.
+- Bright star + glow; **bright sparkle burst + short pleasant chime**; **Sparkle Streak:** collecting in a row makes each burst bigger + a slow-fading rainbow trail; **no penalty, no lost stars**; bounded burst pool; no `Math.random`.
 
-## Audio (soft, warm, kind)
-- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, **pitch gently tied to speed**, capped comfortable volume; **easy mute**; safe when no AudioContext; pause on tab hide; `reset()`.
-- Happy chime; gentle whoosh/sparkle; soft horn options (toot/boing/bell); soft boing on bouncy edge/props; **happy-finish cheer**; **no punishing audio, no sirens, no negative sounds**.
+## Audio (rock-themed soundtrack + soft SFX)
+- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedural rock-themed soundtrack** (driving bassline, power-chord fifths, kick/snare pulse) that plays while driving.
+- Happy chime; gentle whoosh/sparkle; horn options (toot/boing/bell); soft boing on edge/barrier hit; **happy-finish cheer**; **easy mute**; safe when no AudioContext; pause on tab hide.
 
 ## Camera (readable, calm)
-- `CAM_BACK=9.5`, `CAM_HEIGHT=5.0`, `LOOK_AHEAD=15`, **FOV=62** base with gentle speed-based FOV widening (max +6) for sense of speed; moderate lateral blend **CAM_OFFSET_SHARE=0.45**, **LOOK_OFFSET_SHARE=0.32** using actual presented `offset`; independently **damped** `camPosition`, `camLook`, `camYaw` (`CAM_POS_DAMP=6`, `CAM_LOOK_DAMP=6`, `CAM_YAW_DAMP=4`); shortest-path yaw; no whip; **snap once on start/restart**; **camera uses same presented pose as car**; dt clamped; finite; car always well inside frame on sharp curves. `aspect=innerWidth/innerHeight` with narrow/wide guard.
+- `CAM_BACK=9.5`, `CAM_HEIGHT=5.0`, `LOOK_AHEAD=15`, **FOV=62** base with speed-based FOV widening (max +6); moderate lateral blend **CAM_OFFSET_SHARE=0.45**, **LOOK_OFFSET_SHARE=0.32** using actual presented `offset`; independently **damped** `camPosition`, `camLook`, `camYaw`; shortest-path yaw; **snap once on start/restart**; **camera uses same presented pose as car**; dt clamped; finite.
 
-## Race (happy lap)
-- **`TARGET_LAPS=1`** completes a race after 1 lap; **`RACE_SECONDS=40`** remains a safety cap. Fixed-step `race.elapsed`; `phase='running'|'finished'`; finish triggers on lap completion (or safety cap); no punishment; **happy finish: confetti + cheering sound + big star total + giant "play again"**; **never a "game over" or ranking/loss screen**. The game does **not** start until the Play/Go button is pressed; after finish, Play again advances to the **next procedurally generated map** (`mapSeed+1`) and returns to the start screen until Play is pressed. `restartRace()` resets `s`,`offset`,`steer`,`score`,`time`,`race`,`laps`,`keySteer`,`accumulator`,`lastFrame`, camera, `stars`,`traffic`,`road`,`world`, pools, input; **score reset only for a new race**, never on failure. Total completed laps unlock extras and pacing: after **2 laps** car color picker unlocks and day/night mode auto-switches by completed-lap cycle; after **4 laps** hat/horn customization unlocks.
+## Race & Seamless Procedural Map Progression
+- The game **does not start** (`stepSim`, `stars`, `traffic`, `race` stay parked at `s = 0`) until the Play button (`#go`, Space, or Enter) is pressed.
+- **`TARGET_LAPS=1`** completes a map after 1 lap (`RACE_SECONDS=40` safety cap).
+- **Win condition**: completing a lap triggers cheer + confetti and **seamlessly transitions to a new procedurally generated map** (`mapSeed + 1`, `keepPlaying: true`), keeping the car driving and preserving cumulative stars and `totalLaps` (without stopping on a retry screen).
+- Every **2 completed laps**, day/night mode flips automatically (`day` ↔ `dusk`), and unlocks trigger at Lap 2 (car color) and Lap 4 (hats & horns).
 
 ## Architecture
-- **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`** clamp `[0,MAX_DT]`, **`MAX_SUBSTEPS=4`**, accumulator no-spiral, **render interpolation `alpha` prev→curr**, `renderDt` separate, `simTime`; simulation decoupled from render cadence; **simulation speed reported separately from render FPS**; `lastFrame`/accumulator reset on `visibilitychange`/blur; no `NaN`.
-- Deterministic chunk-quantized pooling (`road`, `world`, `stars`, `traffic`); bounded pools; **no `Math.random`** in road/scenery/traffic; no collisions.
+- **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`**, **`MAX_SUBSTEPS=4`**, render interpolation `alpha` prev→curr; simulation decoupled from render cadence.
+- Deterministic chunk-quantized pooling (`road`, `world`, `stars`, `traffic`); bounded pools; **no `Math.random`** in road/scenery/traffic/audio/stars/car/race.
 - Pure modules: `sim`, `camera`, `input`, `road`, `world`, `stars`, `traffic`, `race`, `audio`, `rand`, `glow`, `car`, `fx`; `node:test`; `npm test` + `npm run build`.
-- **`window.__NFM`** preserved + extended (`state,car,camera,stars,road,world,audio,input,sim,simState,traffic,race,prev,curr,presented,simInfo,renderInfo,restartRace,startGame,mode,setMode,CAR_PAINTS,CAR_HATS`, contract constants).
+- **`window.__NFM`** preserved + extended.
 
-## UI (minimal icons, no reading)
-- Bright background; **no text-heavy instructions**; start screen has big Sun/Moon mode icons and a big visual Play/Go `#go` (aria-label); gameplay starts only on Play press. HUD has star icon + number `#count` (`aria-live`), customization icon buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) that appear/enable progressively by total laps (paint at 2, hat/horn at 4), **mute `#mute`**; `#restart` "play again"; `#end` happy finish + `#total`; custom cursor hidden on leave; `touch-action:none`; playable one-handed mouse/trackpad/touch; **no text needed to play**.
-
-## Not present (by design)
-No police, chases, "Busted", no damage/repair, no gas stations, no destructible scenery, no punishing timers, no flashing/strobing, no violence, no monetization/ads/accounts/links, no story/dialogue, no extra modes, no collisions, no scoring changes beyond star count, no `Math.random`.
+## UI (slick Miami icons, no reading)
+- Glassmorphic Miami start card with Sun/Moon mode icons and big Play `#go` button.
+- HUD with star counter `#count`, progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), and `#mute`; `#restart` / `#end` preserved for DOM compatibility; custom cursor hidden on leave; `touch-action:none`.
