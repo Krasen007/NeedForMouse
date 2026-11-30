@@ -297,6 +297,47 @@ body.dusk .stage-title {
 .exit-btn:hover { transform: scale(1.05); }
 .exit-btn:active { transform: scale(0.95); }
 .exit-btn svg { width: 22px; height: 22px; }
+
+/* ---------- Thank You / Exit Screen ---------- */
+
+.thank-you {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.35), rgba(18, 12, 42, 0.55));
+  backdrop-filter: blur(8px);
+  z-index: 15;
+  transition: opacity 0.28s ease, visibility 0.28s;
+}
+.thank-you.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.thank-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 32px 38px;
+  border-radius: 34px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(255, 240, 224, 0.85));
+  border: 3px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 22px 54px rgba(23, 19, 49, 0.28), 0 0 38px rgba(0, 229, 255, 0.35);
+}
+body.dusk .thank-card {
+  background: linear-gradient(145deg, rgba(24, 18, 52, 0.94), rgba(45, 20, 74, 0.88));
+  border-color: rgba(0, 229, 255, 0.55);
+}
+.thank-title {
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 900;
+  color: #171331;
+  text-align: center;
+}
+body.dusk .thank-title { color: #fff6e6; }
 .stage-card {
   pointer-events: auto;
   display: flex;

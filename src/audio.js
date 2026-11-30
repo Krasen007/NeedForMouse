@@ -32,16 +32,33 @@ export function createAudio() {
   function generateRockPattern(seed = 1) {
     const s = Number.isFinite(seed) ? seed : 1;
     const out = [];
-    for (let i = 0; i < 16; i++) {
-      const barRoot = i < 4 ? 0 : i < 8 ? 1 : i < 12 ? 2 : 3;
+    const bridgeRoots = [130.81, 146.83, 164.81, 123.47]; // C3, D3, E3, B2
+    const leadNotes = [329.63, 392.0, 440.0, 493.88, 587.33, 659.25]; // E4..E5 pentatonic
+    for (let i = 0; i < 64; i++) {
+      const bar = Math.floor(i / 16);
+      const stepInBar = i % 16;
+      const isBridge = bar === 2;
+      const isFill = bar === 3 && stepInBar >= 10;
+      const phrase = Math.floor(stepInBar / 4);
       const pick = hash(s * 17 + i * 7);
-      const bassIdx = pick < 0.65 ? barRoot : Math.min(ROCK_SCALE.length - 1, barRoot + 2);
-      const accent = i % 2 === 0 || pick > 0.72;
-      const leadIdx = (barRoot + Math.floor(hash(s * 31 + i * 11) * 4)) % ROCK_SCALE.length;
-      out.push({
-        bass: ROCK_SCALE[bassIdx],
-        chord: accent ? ROCK_SCALE[leadIdx] * 2 : 0,
-      });
+
+      const bass = isBridge
+        ? bridgeRoots[phrase]
+        : ROCK_SCALE[pick < 0.65 ? phrase : Math.min(ROCK_SCALE.length - 1, phrase + 2)];
+      const accent = stepInBar % 2 === 0 || pick > 0.7;
+      const chordIdx = (phrase + Math.floor(hash(s * 31 + i * 11) * 4)) % ROCK_SCALE.length;
+      const chord = accent ? ROCK_SCALE[chordIdx] * 2 : 0;
+
+      let lead = 0;
+      if (isBridge && stepInBar % 2 === 1) {
+        lead = leadNotes[(phrase + stepInBar + Math.floor(pick * 3)) % leadNotes.length];
+      } else if (isFill) {
+        lead = leadNotes[(stepInBar - 10) % leadNotes.length];
+      } else if (stepInBar % 4 === 3 && pick > 0.45) {
+        lead = leadNotes[Math.floor(hash(s * 43 + i) * leadNotes.length)];
+      }
+
+      out.push({ bass, chord, lead, fill: isFill, stepInBar });
     }
     return out;
   }
@@ -122,8 +139,16 @@ export function createAudio() {
         tone(step.chord, nextBeatTime, 0.18, 'square', 0.085);
         tone(step.chord * 1.498, nextBeatTime, 0.18, 'triangle', 0.09);
       }
-      // Punchy kick on 0, 4, 8, 12; snare on 2, 6, 10, 14
-      if (idx % 4 === 0) {
+      // Melodic bridge arpeggio & turnaround lead fill notes
+      if (step.lead > 0) {
+        tone(step.lead, nextBeatTime, 0.15, 'triangle', 0.095);
+      }
+      // Punchy kick on 0, 4, 8, 12; snare on 2, 6, 10, 14; tom/snare drum fill at end of bar 4
+      if (step.fill) {
+        const tomFreq = 380 - (step.stepInBar - 10) * 42;
+        tone(tomFreq, nextBeatTime, 0.09, 'triangle', 0.12);
+        tone(tomFreq * 0.6, nextBeatTime, 0.08, 'sine', 0.11);
+      } else if (idx % 4 === 0) {
         tone(110, nextBeatTime, 0.1, 'sine', 0.16);
       } else if (idx % 4 === 2) {
         tone(360, nextBeatTime, 0.08, 'square', 0.07);

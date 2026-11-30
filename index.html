@@ -85,6 +85,23 @@
       </div>
     </div>
 
+    <!-- Thank you / Exit screen -->
+    <div id="thank-you" class="thank-you hidden" role="dialog" aria-label="Thank you for playing">
+      <div class="thank-card">
+        <div class="thank-title">Thank you for playing!</div>
+        <div class="stage-actions">
+          <button id="home-btn" class="exit-btn" type="button" aria-label="Browser home" title="Home">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Home</span>
+          </button>
+          <button id="play-again-btn" class="next-map-btn" type="button" aria-label="Play again" title="Play again">
+            <span>Play Again</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 2.3 5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Happy finish: big star total + giant play again; never a game-over -->
     <div id="end" class="hidden" role="dialog" aria-label="Finish">
       <div class="end-card">

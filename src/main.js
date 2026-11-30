@@ -39,6 +39,9 @@ const garageCustomEl = document.getElementById('garage-custom');
 const nextMapBtn = document.getElementById('next-map-btn');
 const nextMapLabel = document.getElementById('next-map-label');
 const exitBtn = document.getElementById('exit-btn');
+const thankYouEl = document.getElementById('thank-you');
+const homeBtn = document.getElementById('home-btn');
+const playAgainBtn = document.getElementById('play-again-btn');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -71,7 +74,7 @@ const state = {
   started: false,
   time: 0,
   phase: 'running',
-  mapSeed: 1,
+  mapSeed: Math.floor(Date.now() % 100000) + 1,
   laps: 0,
   totalLaps: 0,
   unlockPaint: false,
@@ -264,13 +267,41 @@ nextMapBtn?.addEventListener('click', (e) => {
   continueFromStageMenu();
 });
 
-exitBtn?.addEventListener('click', (e) => {
-  e.stopPropagation();
+function exitGame() {
+  state.started = false;
   state.waitingNextMap = false;
+  state.exited = true;
+  document.body.classList.remove('started');
   stageMenuEl?.classList.add('hidden');
   stageMenuEl?.classList.remove('garage-mode');
+  startEl?.classList.add('hidden');
+  endEl?.classList.add('hidden');
+  thankYouEl?.classList.remove('hidden');
+  audio.setPaused(true);
+}
+
+exitBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  exitGame();
+});
+
+homeBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (window.history.length > 1) window.history.back();
+  else window.location.assign('about:blank');
+});
+
+playAgainBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  state.exited = false;
   state.totalLaps = 0;
-  restartRace({ nextMap: false, keepPlaying: false });
+  state.score = 0;
+  if (lapNumEl) lapNumEl.textContent = '1';
+  thankYouEl?.classList.add('hidden');
+  audio.setPaused(false);
+  restartRace({ nextMap: true, keepPlaying: true });
+  audio.start();
+  audio.setSeed?.(state.mapSeed);
 });
 
 if (restartBtn) {
@@ -295,6 +326,11 @@ hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlo
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') input.setKey(event.key, true);
   if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') input.setKey(event.key, true);
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (!state.exited && (state.started || state.waitingNextMap)) exitGame();
+    return;
+  }
   if (event.code === 'Space' || event.key === 'Enter') {
     event.preventDefault();
     if (state.waitingNextMap) continueFromStageMenu();
@@ -403,9 +439,11 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
 
   state.started = !!keepPlaying;
   state.waitingNextMap = false;
+  state.exited = false;
   finishedShown = false;
   if (!keepPlaying && lapNumEl) lapNumEl.textContent = '1';
   stageMenuEl?.classList.add('hidden');
+  thankYouEl?.classList.add('hidden');
   document.body.classList.toggle('started', state.started);
   if (endEl) { endEl.classList.add('hidden'); endEl.classList.remove('shown'); }
   if (startEl) startEl.classList.toggle('hidden', state.started);

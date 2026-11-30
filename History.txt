@@ -60,3 +60,9 @@ The proceduraly generated music should change on each new lap
 is the first lap level always the same? it should be procedural as well.
 make the car collision avoidance more smooth as currently if there are cars i both lanes the incoming car goes crazy trying to avoid both cars.
 make the traffic a bit less
+
+---
+[User Request]:
+when i press the exit button the game shows thank you for playing and a home button to the users browser home and also play again button
+also make sure ESC key works for exit as well
+add a bit more notes to the music, like fills or bridge parts

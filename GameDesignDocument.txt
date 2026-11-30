@@ -27,14 +27,14 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 - Pooled **`TRAFFIC_POOL=8`** procedural cartoon cars, shared `CAR` + wheel anchors, reduced detail, deterministic `hash`.
 - **Oncoming** cars (`TRAFFIC_ONCOMING=4`): opposite lane, `yaw=roadYaw+π`, `s` decreasing (`ONCOMING_SPEED=9`), gently evading if the player enters their lane.
 - **Forward / from-behind** cars (`TRAFFIC_FROM_BEHIND=4`): forward lane with **deterministic variable speeds per car** (some slower `17..21.5` m/s spawned ahead so the player can catch up to them, some faster `28..33.5` m/s spawned behind so they catch up and overtake), and all **auto-evade the player's lane** when approaching or passing.
-- **Overlap & Collision Prevention**: `ensureClearS` enforces minimum longitudinal spacing (`>= 26`m between traffic cars and `>= 28`m from player start `s=0`); during updates, cars evade both the player's lane and other nearby traffic cars so cars never spawn inside one another or collide with the user car.
+- **Overlap & Collision Prevention**: `ensureClearS` enforces wide longitudinal spacing (`>= 75`m between same-direction cars, `>= 42`m from player start `s=0`) for sparser, cleaner traffic; oncoming cars only yield gently for the player, and forward cars check for nearby oncoming traffic before changing lanes (easing speed instead of swerving into oncoming traffic), with smooth `3.4` lane damping.
 
 ## Collectibles (Sparkle Streak)
 - **COUNT=14**, **SPACING=52**, **FIRST=80**, **COLLECT_RADIUS=4.0**; gentle arcs across sharp curves; adapted to `CIRCUIT_LENGTH`; deterministic placement; gentle magnetism; clamp inside road; `reset()`.
 - Bright star + glow; **bright sparkle burst + short pleasant chime**; **Sparkle Streak:** collecting in a row makes each burst bigger + a slow-fading rainbow trail; **no penalty, no lost stars**; bounded burst pool; no `Math.random`.
 
 ## Audio (procedural rock soundtrack + soft SFX)
-- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedurally generated 16-step Rock Soundtrack** (`generateRockPattern(seed)` using `hash`: driving bassline, power-chord fifths, kick & snare pulse at audible gain) that **changes on each new lap** (`audio.setSeed(mapSeed + totalLaps * 7)`).
+- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedurally generated 64-step (4-bar) Rock Soundtrack** (`generateRockPattern(seed)` using `hash`: driving bassline, power-chord fifths, kick & snare pulse, **Bar 3 melodic bridge**, and **Bar 4 tom/snare & pentatonic lead fills**) that **changes on each new lap** (`audio.setSeed(mapSeed + totalLaps * 7)`).
 - Happy chime; gentle whoosh/sparkle; horn options (toot/boing/bell); soft boing on edge/barrier hit; **happy-finish cheer**; **easy mute**; safe when no AudioContext; pause on tab hide.
 
 ## Camera (readable, calm)
@@ -42,7 +42,7 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 
 ## Race & Seamless Procedural Map Progression
 - The game **does not start** (`stepSim`, `stars`, `traffic`, `race` stay parked at `s = 0`) until the Play button (`#go`, Space, or Enter) is pressed.
-- **`TARGET_LAPS=1`** completes each track after 1 lap (`RACE_SECONDS=40` safety cap), opening `#stage-menu` (Next Map after odd laps, Garage after even laps) and advancing to `mapSeed + 1` while preserving cumulative stars and `totalLaps`.
+- **`TARGET_LAPS=1`** completes each track after 1 lap (`RACE_SECONDS=40` safety cap), opening `#stage-menu` (Next Map after odd laps, Garage after even laps) and advancing to `mapSeed + 1` while preserving cumulative stars and `totalLaps`. Lap 1 initializes with a fresh procedural `mapSeed` (`Math.floor(Date.now() % 100000) + 1`) on each load and on Exit.
 
 ## Architecture
 - **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`** clamp `[0,MAX_DT]`, **`MAX_SUBSTEPS=4`**, render interpolation `alpha` prev→curr; simulation decoupled from render cadence.
@@ -52,4 +52,4 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 
 ## UI (slick Miami icons, no reading)
 - Glassmorphic Miami start card with Sun/Moon mode icons and big Play `#go` button.
-- HUD with star counter `#count`, **lap counter `#lap-badge` / `#lap-num`**, progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), docked `#stage-menu` (Next Map / Garage), and `#mute`; `#restart` / `#end` preserved for DOM compatibility; custom cursor hidden on leave; `touch-action:none`.
+- HUD with star counter `#count`, **lap counter `#lap-badge` / `#lap-num`**, progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), docked `#stage-menu` (Next Map / Garage + Exit), **Exit / `Escape` key** opening `#thank-you` ("Thank you for playing!" with browser `#home-btn` and `#play-again-btn`), and `#mute`; `#restart` / `#end` preserved for DOM compatibility; custom cursor hidden on leave; `touch-action:none`.

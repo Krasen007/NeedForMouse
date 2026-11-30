@@ -7,11 +7,11 @@
  * mutation, no score/speed effect. Deterministic `hash`; bounded pool;
  * fade-in on spawn (no sudden pop-in). `reset()`.
  */
-import * as THREE from 'three';
-import { CIRCUIT_LENGTH, roadPoint, roadYaw, ROAD } from './road.js';
-import { createCar, CAR } from './car.js';
-import { hash } from './rand.js';
-import { clamp } from './sim.js';
+import * as THREE from "three";
+import { CIRCUIT_LENGTH, roadPoint, roadYaw, ROAD } from "./road.js";
+import { createCar, CAR } from "./car.js";
+import { hash } from "./rand.js";
+import { clamp } from "./sim.js";
 
 export const TRAFFIC_POOL = 8;
 export const TRAFFIC_ONCOMING = 4;
@@ -23,7 +23,8 @@ export const FADE_IN = 0.6; // seconds
 export const WHOOSH_RANGE = 6; // gentle soft whoosh proximity; no collision
 
 export const TRAFFIC_PAINT = [
-  0xff9a4d, 0x7ee8c0, 0x8ad2ff, 0xffd23f, 0xb7ff4d, 0xc9a7ff, 0xff8fab, 0x4fe3ff,
+  0xff9a4d, 0x7ee8c0, 0x8ad2ff, 0xffd23f, 0xb7ff4d, 0xc9a7ff, 0xff8fab,
+  0x4fe3ff,
 ];
 
 function wrapCircuit(s) {
@@ -42,7 +43,7 @@ export function createTraffic(scene, { onPass } = {}) {
   for (let i = 0; i < TRAFFIC_POOL; i++) {
     const oncoming = i < TRAFFIC_ONCOMING;
     const paint = TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
-    const car = createCar(group, { detail: 'traffic', paint });
+    const car = createCar(group, { detail: "traffic", paint });
     const slot = {
       car,
       oncoming,
@@ -67,16 +68,20 @@ export function createTraffic(scene, { onPass } = {}) {
 
   function ensureClearS(candidateS, selfSlot) {
     let s = wrapCircuit(candidateS);
-    for (let attempt = 0; attempt < 12; attempt++) {
-      let conflict = circDist(s, 0) < 28;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      let conflict = circDist(s, 0) < 42;
       if (!conflict) {
         for (const other of slots) {
           if (other === selfSlot || other.age === undefined) continue;
-          if (circDist(s, other.s) < 26) { conflict = true; break; }
+          const minGap = other.oncoming === selfSlot.oncoming ? 75 : 30;
+          if (circDist(s, other.s) < minGap) {
+            conflict = true;
+            break;
+          }
         }
       }
       if (!conflict) return s;
-      s = wrapCircuit(s + 32);
+      s = wrapCircuit(s + 54);
     }
     return s;
   }
@@ -88,14 +93,18 @@ export function createTraffic(scene, { onPass } = {}) {
     slot.steer = 0;
     if (slot.oncoming) {
       slot.speed = ONCOMING_SPEED;
-      slot.s = ensureClearS(120 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30, slot);
+      slot.s = ensureClearS(
+        140 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_ONCOMING) + hash(i + 3) * 40,
+        slot,
+      );
     } else {
       const hSpeed = hash(slot.index * 19 + mapSeed * 31);
       const isCatchable = slot.index % 2 === 0;
-      slot.speed = isCatchable ? (17 + hSpeed * 4.5) : (28 + hSpeed * 5.5);
+      slot.speed = isCatchable ? 17 + hSpeed * 4.5 : 28 + hSpeed * 5.5;
+      const idxF = slot.index - TRAFFIC_ONCOMING;
       const rawS = isCatchable
-        ? (85 + slot.index * 55 + hash(i + 7) * 35)
-        : (-55 - slot.index * 26 + hash(i + 7) * 18);
+        ? 130 + idxF * 110 + hash(i + 7) * 40
+        : -70 - idxF * 65 + hash(i + 7) * 25;
       slot.s = ensureClearS(rawS, slot);
     }
     slot.age = 0;
@@ -137,57 +146,81 @@ export function createTraffic(scene, { onPass } = {}) {
         slot.s = wrapCircuit(slot.s - slot.speed * safeDt);
         const aheadDist = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
         const lateralGap = Math.abs(slot.lane - po);
-        if (aheadDist < 48 && lateralGap < 2.4) {
-          slot.targetLane = po <= -0.5 ? TRAFFIC_LANE * 0.5 : -TRAFFIC_LANE;
-        } else {
+        if (aheadDist < 44 && lateralGap < 2.2) {
+          slot.targetLane = po <= -0.5 ? TRAFFIC_LANE * 0.45 : -TRAFFIC_LANE;
+        } else if (aheadDist > 60) {
           slot.targetLane = -TRAFFIC_LANE;
         }
       } else {
-        slot.s = wrapCircuit(slot.s + slot.speed * safeDt);
         const aheadDist = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
         const behindDist = (ps - slot.s + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
-        if (aheadDist > 160 && aheadDist < CIRCUIT_LENGTH - 130 && slot.age > 2) {
-          // Recycle far-ahead car back behind or ahead depending on its speed
+        const approachingFromBehind = behindDist > 0 && behindDist < 42;
+        const besidePlayer = aheadDist < 14 || behindDist < 14;
+        const lateralGap = Math.abs(slot.lane - po);
+
+        // Check if oncoming lane is busy nearby so we don't swerve crazily into oncoming cars
+        let oncomingNearLeft = false;
+        for (const other of slots) {
+          if (!other.oncoming) continue;
+          if (circDist(slot.s, other.s) < 55) {
+            oncomingNearLeft = true;
+            break;
+          }
+        }
+
+        let stepSpeed = slot.speed;
+        if ((approachingFromBehind || besidePlayer) && lateralGap < 2.6) {
+          if (po >= 0 && oncomingNearLeft) {
+            slot.targetLane = ROAD.driveHalf - 0.9;
+            stepSpeed = Math.min(slot.speed, 21);
+          } else {
+            slot.targetLane = po >= 0 ? -(TRAFFIC_LANE + 0.4) : TRAFFIC_LANE + 0.6;
+          }
+        } else if (behindDist > 55 && aheadDist > 30) {
+          slot.targetLane = TRAFFIC_LANE;
+        }
+
+        slot.s = wrapCircuit(slot.s + stepSpeed * safeDt);
+        if (
+          aheadDist > 180 &&
+          aheadDist < CIRCUIT_LENGTH - 150 &&
+          slot.age > 2
+        ) {
           const hRespawn = hash(slot.index * 13 + Math.floor(time) + mapSeed);
-          const rawS = slot.speed > 24
-            ? (ps - 65 - hRespawn * 45)
-            : (ps + 95 + hRespawn * 45);
+          const rawS =
+            slot.speed > 24 ? ps - 75 - hRespawn * 50 : ps + 115 + hRespawn * 55;
           slot.s = ensureClearS(rawS, slot);
           slot.age = 0;
           slot.fade = 0;
           slot.passed = false;
         }
-        if (behindDist > 130 && behindDist < CIRCUIT_LENGTH - 160 && slot.age > 2 && slot.speed < 24) {
-          // Slower car that fell far behind respawns ahead so the player can catch up to it again
+        if (
+          behindDist > 150 &&
+          behindDist < CIRCUIT_LENGTH - 180 &&
+          slot.age > 2 &&
+          slot.speed < 24
+        ) {
           const hRespawn = hash(slot.index * 23 + Math.floor(time) + mapSeed);
-          slot.s = ensureClearS(ps + 95 + hRespawn * 45, slot);
+          slot.s = ensureClearS(ps + 115 + hRespawn * 55, slot);
           slot.age = 0;
           slot.fade = 0;
           slot.passed = false;
         }
-        const approachingFromBehind = behindDist > 0 && behindDist < 42;
-        const besidePlayer = aheadDist < 14 || behindDist < 14;
-        const lateralGap = Math.abs(slot.lane - po);
-        if ((approachingFromBehind || besidePlayer) && lateralGap < 2.8) {
-          slot.targetLane = po >= 0 ? -(ROAD.driveHalf - 0.9) : (ROAD.driveHalf - 0.9);
-        } else if (behindDist > 55 && aheadDist > 30) {
-          slot.targetLane = TRAFFIC_LANE;
-        }
-      }
-
-      // Avoid overlapping other traffic cars
-      for (const other of slots) {
-        if (other === slot) continue;
-        if (circDist(slot.s, other.s) < 11 && Math.abs(slot.lane - other.lane) < 2.3) {
-          slot.targetLane = other.lane >= 0 ? -(ROAD.driveHalf - 1.1) : (ROAD.driveHalf - 1.1);
-          break;
-        }
       }
 
       const prevLane = slot.lane;
-      slot.lane += (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 6.5));
-      slot.lane = clamp(slot.lane, -(ROAD.driveHalf - 1.0), ROAD.driveHalf - 1.0);
-      slot.steer = clamp((slot.lane - prevLane) / Math.max(1e-3, safeDt) * 0.04, -0.35, 0.35);
+      slot.lane +=
+        (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 3.4));
+      slot.lane = clamp(
+        slot.lane,
+        -(ROAD.driveHalf - 1.0),
+        ROAD.driveHalf - 1.0,
+      );
+      slot.steer = clamp(
+        ((slot.lane - prevLane) / Math.max(1e-3, safeDt)) * 0.04,
+        -0.35,
+        0.35,
+      );
 
       roadPoint(slot.s, slot.lane, point);
       const playerPoint = roadPoint(ps, po, new THREE.Vector3());
@@ -224,9 +257,15 @@ export function createTraffic(scene, { onPass } = {}) {
     setMap,
     group,
     slots,
-    get poolSize() { return slots.length; },
-    get oncomingCount() { return slots.filter((s) => s.oncoming).length; },
-    get fromBehindCount() { return slots.filter((s) => !s.oncoming).length; },
+    get poolSize() {
+      return slots.length;
+    },
+    get oncomingCount() {
+      return slots.filter((s) => s.oncoming).length;
+    },
+    get fromBehindCount() {
+      return slots.filter((s) => !s.oncoming).length;
+    },
     CAR,
     TRAFFIC_POOL,
   };
