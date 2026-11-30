@@ -3,14 +3,14 @@ import { ROAD, roadPoint } from './road.js';
 import { glowSprite } from './glow.js';
 import { hash } from './rand.js';
 
-const CHUNK = 26;
+export const CHUNK = 26;
 const TREE_POOL = 96;
 const HOUSE_POOL = 14;
 const LAMP_POOL = 44;
 const BALLOON_COUNT = 6;
 const CLOUD_COUNT = 7;
 
-const FOG_COLOR = 0xf7a97a;
+const FOG_COLOR = 0xffe2c2;
 
 const HOUSE_COLORS = [
   0xffd166, 0xff8fab, 0x8ad2ff, 0xb8f26a, 0xffb26b, 0xc9a7ff, 0x7ee8c0,
@@ -26,10 +26,10 @@ function makeSky() {
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
 
-  const top = new THREE.Color('#1d245c');
-  const mid = new THREE.Color('#8d56c4');
-  const horizon = new THREE.Color('#ffb17a');
-  const below = new THREE.Color('#241d4f');
+  const top = new THREE.Color('#5fa8e8');
+  const mid = new THREE.Color('#a8d4f0');
+  const horizon = new THREE.Color('#ffe6c2');
+  const below = new THREE.Color('#6fb98a');
   const color = new THREE.Color();
 
   for (let i = 0; i < position.count; i++) {
@@ -60,8 +60,8 @@ function makeSky() {
 
 function makeSun() {
   const group = new THREE.Group();
-  const halo = glowSprite(0xff9a5c, 230, 0.55);
-  const core = glowSprite(0xfff0c0, 70, 1);
+  const halo = glowSprite(0xffe39a, 230, 0.55);
+  const core = glowSprite(0xfffbe8, 70, 1);
   group.add(halo, core);
   return group;
 }
@@ -215,7 +215,7 @@ function makeScenery(scene) {
   }
 
   function update(s) {
-    const chunk = Math.floor(s / CHUNK);
+    const chunk = Math.floor((Number.isFinite(s) ? s : 0) / CHUNK);
     if (chunk === lastChunk) return;
     lastChunk = chunk;
 
@@ -235,7 +235,6 @@ function makeScenery(scene) {
       for (const side of [-1, 1]) {
         const seed = k * 13 + (side > 0 ? 5 : 1);
         const sProp = k * CHUNK + 3 + hash(seed) * (CHUNK - 6);
-        if (sProp < s - 20) continue;
 
         if (hash(seed + 2) < 0.11) {
           if (houses.count >= HOUSE_POOL) continue;
@@ -264,24 +263,21 @@ function makeScenery(scene) {
         // A sparse second row of smaller trees adds depth without cost.
         if (hash(seed + 12) < 0.55 && trunks.count < TREE_POOL) {
           const s2 = k * CHUNK + hash(seed + 13) * CHUNK;
-          if (s2 >= s - 20) {
-            const lateral = side * (26 + hash(seed + 14) * 22);
-            roadPoint(s2, lateral, point);
-            placeTree(
-              point.x,
-              point.z,
-              hash(seed + 15) * Math.PI * 2,
-              0.65 + hash(seed + 16) * 0.6,
-              0.9 + hash(seed + 17) * 0.3,
-            );
-          }
+          const lateral = side * (26 + hash(seed + 14) * 22);
+          roadPoint(s2, lateral, point);
+          placeTree(
+            point.x,
+            point.z,
+            hash(seed + 15) * Math.PI * 2,
+            0.65 + hash(seed + 16) * 0.6,
+            0.9 + hash(seed + 17) * 0.3,
+          );
         }
       }
 
       if (k % 2 === 0 && lampIndex + 2 <= LAMP_POOL) {
         for (const side of [-1, 1]) {
           const sLamp = k * CHUNK + 8;
-          if (sLamp < s - 20) continue;
           roadPoint(sLamp, side * (ROAD.halfWidth + 1.7), point);
           const hue = (k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff;
           placeLamp(point.x, point.z, lampIndex, hue);
@@ -296,7 +292,12 @@ function makeScenery(scene) {
     }
   }
 
-  return { update };
+  function reset() {
+    lastChunk = NaN;
+    update(0);
+  }
+
+  return { update, reset };
 }
 
 function makeBalloons(scene) {
@@ -399,10 +400,10 @@ function makeClouds(scene) {
 export function createWorld(scene) {
   scene.fog = new THREE.Fog(FOG_COLOR, 120, 720);
 
-  const hemi = new THREE.HemisphereLight(0xffd6bb, 0x27325a, 1.35);
-  const key = new THREE.DirectionalLight(0xffc08a, 2.3);
+  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6fb98a, 1.25);
+  const key = new THREE.DirectionalLight(0xfff0d0, 2.1);
   key.position.set(90, 120, 40);
-  const rim = new THREE.DirectionalLight(0x9f7bff, 1.1);
+  const rim = new THREE.DirectionalLight(0xbfe0ff, 0.7);
   rim.position.set(-70, 50, -90);
   scene.add(hemi, key, rim);
 
@@ -413,7 +414,7 @@ export function createWorld(scene) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(3200, 3200),
-    new THREE.MeshStandardMaterial({ color: 0x2d5c49, roughness: 1, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ color: 0x6fb98a, roughness: 1, metalness: 0 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.12;
@@ -438,5 +439,10 @@ export function createWorld(scene) {
     clouds.update(s, time);
   }
 
-  return { update };
+  function reset() {
+    scenery.reset();
+    update(0, 0);
+  }
+
+  return { update, reset };
 }

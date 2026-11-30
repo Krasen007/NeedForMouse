@@ -6,6 +6,12 @@ let sharedTexture = null;
 export function glowTexture() {
   if (sharedTexture) return sharedTexture;
 
+  if (typeof document === 'undefined') {
+    sharedTexture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    sharedTexture.needsUpdate = true;
+    return sharedTexture;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');

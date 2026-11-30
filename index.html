@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <meta name="theme-color" content="#141338" />
+    <meta name="theme-color" content="#ffe6c2" />
     <title>Need for Mouse</title>
     <link
       rel="icon"
@@ -15,7 +15,7 @@
     <canvas id="game" aria-label="3D racing game"></canvas>
 
     <div id="hud">
-      <div id="score" aria-live="polite">
+      <div id="score" aria-live="polite" aria-label="Stars collected">
         <span class="star-icon" aria-hidden="true">&#9733;</span>
         <span id="count">0</span>
       </div>
@@ -28,16 +28,27 @@
       </button>
     </div>
 
+    <!-- Minimal icon start screen: big visual Play/Go, no text instructions -->
     <div id="start">
-      <div class="card">
-        <p class="kicker">TINY DRIVER EDITION</p>
-        <h1>NEED FOR<br /><span>MOUSE</span></h1>
-        <p class="hint">
-          <span class="mouse-dot" aria-hidden="true"></span>
-          Move the mouse left and right
-        </p>
-        <button id="go" type="button">GO!</button>
-        <p class="sub">the car drives itself &mdash; just steer</p>
+      <button id="go" type="button" aria-label="Play" title="Play">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="30" class="go-disc" />
+          <path class="go-tri" d="M26 20l22 12-22 12z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Happy finish: big star total + giant play again; never a game-over -->
+    <div id="end" class="hidden" role="dialog" aria-label="Finish">
+      <div class="end-card">
+        <span class="end-star star-icon" aria-hidden="true">&#9733;</span>
+        <span id="total" aria-live="polite">0</span>
+        <button id="restart" type="button" aria-label="Play again" title="Play again">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path class="again" d="M52 32a20 20 0 1 1-6-14.5M52 8v14H38" fill="none" />
+            <path class="again-tri" d="M50 18l10-2-4 12z" />
+          </svg>
+        </button>
       </div>
     </div>
 

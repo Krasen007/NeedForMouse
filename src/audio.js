@@ -1,7 +1,16 @@
 /**
- * Tiny WebAudio sound kit: a soft engine drone whose pitch follows the car,
- * plus a happy three-note chime when a star is collected. No assets.
+ * Tiny WebAudio sound kit: a **soft warm low-pass engine** whose pitch
+ * follows the car (no sawtooth, lower Q, gentle cutoff, capped volume),
+ * a happy chime on star pickup, a gentle soft whoosh for ghosted traffic,
+ * and a happy finish cheer. Easy mute. Safe when no AudioContext exists.
+ * No assets. No punishing audio.
  */
+const MASTER_GAIN = 0.8;
+const ENGINE_GAIN = 0.045; // capped comfortable volume
+const FILTER_Q = 0.7; // lower Q than before
+const FILTER_BASE = 320;
+const FILTER_SPAN = 6;
+
 export function createAudio() {
   let ctx = null;
   let master = null;
@@ -20,7 +29,8 @@ export function createAudio() {
       return true;
     }
 
-    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    const win = typeof window !== 'undefined' ? window : undefined;
+    const AudioCtor = win && (win.AudioContext || win.webkitAudioContext);
     if (!AudioCtor) {
       available = false;
       return false;
@@ -35,23 +45,23 @@ export function createAudio() {
     }
 
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.85;
+    master.gain.value = muted ? 0 : MASTER_GAIN;
     master.connect(ctx.destination);
 
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 220;
-    engineFilter.Q.value = 2.2;
+    engineFilter.frequency.value = FILTER_BASE;
+    engineFilter.Q.value = FILTER_Q;
 
     engineGain = ctx.createGain();
     engineGain.gain.value = 0;
 
     oscA = ctx.createOscillator();
-    oscA.type = 'sawtooth';
+    oscA.type = 'triangle'; // not sawtooth
     oscA.frequency.value = 50;
 
     oscB = ctx.createOscillator();
-    oscB.type = 'triangle';
+    oscB.type = 'sine';
     oscB.frequency.value = 100;
 
     oscA.connect(engineFilter);
@@ -69,24 +79,28 @@ export function createAudio() {
     running = true;
     const now = ctx.currentTime;
     engineGain.gain.cancelScheduledValues(now);
-    engineGain.gain.setTargetAtTime(0.055, now, 0.6);
+    engineGain.gain.setTargetAtTime(ENGINE_GAIN, now, 0.6);
   }
 
   function update(speed) {
     if (!ctx || !running) return;
+    const s = Number.isFinite(speed) ? speed : 0;
     const now = ctx.currentTime;
-    oscA.frequency.setTargetAtTime(46 + speed * 1.2, now, 0.12);
-    oscB.frequency.setTargetAtTime(92 + speed * 2.4, now, 0.12);
-    engineFilter.frequency.setTargetAtTime(200 + speed * 9, now, 0.15);
+    // gentle pitch tied to speed; monotonic
+    oscA.frequency.setTargetAtTime(46 + s * 1.2, now, 0.12);
+    oscB.frequency.setTargetAtTime(92 + s * 2.4, now, 0.12);
+    engineFilter.frequency.setTargetAtTime(FILTER_BASE + s * FILTER_SPAN, now, 0.15);
   }
 
-  function tone(frequency, when, duration, type = 'triangle', volume = 0.14) {
+  function tone(frequency, when, duration, type = 'triangle', volume = 0.12) {
+    if (!ctx || !master) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.value = frequency;
+    const v = Math.min(volume, 0.18); // capped comfortable volume
     gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.linearRampToValueAtTime(volume, when + 0.02);
+    gain.gain.linearRampToValueAtTime(v, when + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
     osc.connect(gain);
     gain.connect(master);
@@ -103,11 +117,41 @@ export function createAudio() {
     tone(2093, now + 0.14, 0.28, 'sine', 0.07);
   }
 
+  // gentle soft whoosh for ghosted traffic passing; never punishing
+  function whoosh() {
+    if (!ctx || !running || muted) return;
+    const now = ctx.currentTime + 0.01;
+    tone(520, now, 0.18, 'sine', 0.05);
+    tone(700, now + 0.02, 0.16, 'sine', 0.04);
+  }
+
+  // tiny sparkle tick
+  function sparkle() {
+    if (!ctx || !running || muted) return;
+    const now = ctx.currentTime + 0.01;
+    tone(1760, now, 0.12, 'sine', 0.05);
+  }
+
+  // happy finish cheer; never a game-over
+  function cheer() {
+    if (!ctx || !running || muted) return;
+    const now = ctx.currentTime + 0.02;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, i) => tone(f, now + i * 0.09, 0.5, 'triangle', 0.12));
+    tone(1568, now + notes.length * 0.09, 0.7, 'sine', 0.1);
+  }
+
   function toggleMute() {
     muted = !muted;
     if (ctx && master) {
-      master.gain.setTargetAtTime(muted ? 0 : 0.85, ctx.currentTime, 0.05);
+      master.gain.setTargetAtTime(muted ? 0 : MASTER_GAIN, ctx.currentTime, 0.05);
     }
+    return muted;
+  }
+
+  function setMuted(v) {
+    muted = !!v;
+    if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : MASTER_GAIN, ctx.currentTime, 0.05);
     return muted;
   }
 
@@ -117,5 +161,18 @@ export function createAudio() {
     else ctx.resume();
   }
 
-  return { ensure, start, update, chime, toggleMute, setPaused };
+  function reset() {
+    if (!ctx || !running) return;
+    const now = ctx.currentTime;
+    engineGain.gain.cancelScheduledValues(now);
+    engineGain.gain.setTargetAtTime(ENGINE_GAIN, now, 0.1);
+  }
+
+  return {
+    ensure, start, update, chime, whoosh, sparkle, cheer,
+    toggleMute, setMuted, setPaused, reset,
+    get muted() { return muted; },
+    get available() { return available; },
+    get running() { return running; },
+  };
 }

@@ -1,0 +1,184 @@
+/**
+ * Fixed-timestep simulation core (pure, no three.js, no DOM).
+ *
+ * Simulation advances in fixed `FIXED_DT` slices decoupled from rendering
+ * cadence; rendering interpolates between `prev` and `curr` snapshots with
+ * `alpha`. Raw frame deltas are clamped to `[0, MAX_DT]` and at most
+ * `MAX_SUBSTEPS` substeps run per frame to avoid spiral-of-death.
+ */
+import { ROAD } from './road.js';
+
+export const FIXED_DT = 1 / 60;
+export const MAX_DT = 0.05;
+export const MAX_SUBSTEPS = 4;
+
+/** Modest base speed in metres/second (SPEED_BASE) with small variation. */
+export const SPEED_BASE = 24;
+export const SPEED_VARIATION = 1.0;
+
+/** Soft edge cushion begins at EDGE_CUSHION_START * driveHalf; never blocks/penalizes. */
+export const EDGE_CUSHION_START = 0.78;
+export const EDGE_CUSHION_RATE = 6;
+
+/** Steering damping (unchanged core feel). */
+export const OFFSET_DAMP = 5.5;
+export const KEYSTEER_DAMP = 7;
+export const STEER_DAMP = 9;
+export const STEER_MAX = 0.42;
+export const LATERAL_STEER_GAIN = 0.035;
+
+export function clamp(v, lo, hi) {
+  if (!Number.isFinite(v)) return 0;
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/** Clamp a raw frame delta to [0, MAX_DT]; non-finite -> 0. */
+export function clampDt(rawDt) {
+  if (!Number.isFinite(rawDt)) return 0;
+  return clamp(rawDt, 0, MAX_DT);
+}
+
+/** Initial simulation state. */
+export function createSimState() {
+  return {
+    s: 0,
+    offset: 0,
+    steer: 0,
+    keySteer: 0,
+    speed: SPEED_BASE,
+    time: 0,
+    distance: 0,
+  };
+}
+
+function finiteOr(v, fallback = 0) {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+/**
+ * Advance state by one fixed step. Pure: returns a new state object.
+ * `input.u` in [-1,1]; `input.keyTarget` in {-1,0,1}. No failure, no score loss.
+ */
+export function stepSim(state, dt, input = {}) {
+  const h = finiteOr(dt, FIXED_DT);
+  const safeDt = h > 0 ? h : 0;
+
+  const prevOffset = finiteOr(state.offset, 0);
+
+  const keyTarget = clamp(finiteOr(input.keyTarget, 0), -1, 1);
+  const keySteer = finiteOr(state.keySteer, 0) + (keyTarget - finiteOr(state.keySteer, 0)) * (1 - Math.exp(-safeDt * KEYSTEER_DAMP));
+
+  const pointerU = clamp(finiteOr(input.u, 0), -1, 1);
+  const u = clamp(pointerU + keySteer, -1, 1);
+  const rawTarget = u * ROAD.driveHalf;
+
+  // Cushioned target near the edge so the car gently settles inside, not at, the boundary.
+  let targetOffset = rawTarget;
+  const edge = EDGE_CUSHION_START * ROAD.driveHalf;
+  const a = Math.abs(rawTarget);
+  if (a > edge) {
+    const t = (a - edge) / (ROAD.driveHalf - edge);
+    targetOffset = Math.sign(rawTarget) * (edge + (ROAD.driveHalf - edge) * (1 - t));
+  }
+
+  let offset = prevOffset + (targetOffset - prevOffset) * (1 - Math.exp(-safeDt * OFFSET_DAMP));
+
+  // Soft edge cushion: gentle restoring push toward center near |offset| -> driveHalf.
+  const oa = Math.abs(offset);
+  if (oa > edge) {
+    const over = (oa - edge) / (ROAD.driveHalf - edge);
+    const restore = over * EDGE_CUSHION_RATE * safeDt;
+    offset -= Math.sign(offset) * restore;
+  }
+
+  // Clamp remains; no score/speed loss, no reset, no failure.
+  offset = clamp(offset, -ROAD.driveHalf, ROAD.driveHalf);
+
+  const lateralVelocity = safeDt > 0 ? (offset - prevOffset) / safeDt : 0;
+  const steerTarget = clamp(-lateralVelocity * LATERAL_STEER_GAIN, -STEER_MAX, STEER_MAX);
+  const steer = finiteOr(state.steer, 0) + (steerTarget - finiteOr(state.steer, 0)) * (1 - Math.exp(-safeDt * STEER_DAMP));
+
+  const time = finiteOr(state.time, 0) + safeDt;
+  const speed = SPEED_BASE + Math.sin(time * 0.35) * SPEED_VARIATION;
+  const advance = speed * safeDt;
+
+  return {
+    s: finiteOr(state.s, 0) + advance,
+    offset,
+    steer: finiteOr(steer, 0),
+    keySteer: finiteOr(keySteer, 0),
+    speed,
+    time,
+    distance: finiteOr(state.distance, 0) + advance,
+  };
+}
+
+/** Snapshot just the presented pose fields. */
+export function snapshot(state) {
+  return {
+    s: finiteOr(state.s, 0),
+    offset: finiteOr(state.offset, 0),
+    steer: finiteOr(state.steer, 0),
+    speed: finiteOr(state.speed, SPEED_BASE),
+    time: finiteOr(state.time, 0),
+    distance: finiteOr(state.distance, 0),
+    keySteer: finiteOr(state.keySteer, 0),
+  };
+}
+
+export function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+/** Interpolated presented pose between two sim snapshots. */
+export function lerpPose(prev, curr, alpha) {
+  const t = clamp(alpha, 0, 1);
+  return {
+    s: lerp(prev.s, curr.s, t),
+    offset: lerp(prev.offset, curr.offset, t),
+    steer: lerp(prev.steer, curr.steer, t),
+    speed: lerp(prev.speed, curr.speed, t),
+    time: lerp(prev.time, curr.time, t),
+    distance: lerp(prev.distance, curr.distance, t),
+  };
+}
+
+/**
+ * Fixed-step accumulator. `advance(rawDt)` clamps dt, runs up to MAX_SUBSTEPS
+ * `step(FIXED_DT)` callbacks, and returns { steps, alpha, renderDt }.
+ */
+export function createStepper(step) {
+  let accumulator = 0;
+
+  function advance(rawDt) {
+    const renderDt = clampDt(rawDt);
+    accumulator += renderDt;
+
+    let steps = 0;
+    while (accumulator >= FIXED_DT && steps < MAX_SUBSTEPS) {
+      step(FIXED_DT);
+      accumulator -= FIXED_DT;
+      steps++;
+    }
+
+    // Avoid spiral-of-death: drop backlog beyond MAX_SUBSTEPS.
+    if (steps === MAX_SUBSTEPS && accumulator >= FIXED_DT) {
+      accumulator %= FIXED_DT;
+    }
+
+    const alpha = accumulator / FIXED_DT;
+    return { steps, alpha, renderDt, accumulator };
+  }
+
+  function reset() {
+    accumulator = 0;
+  }
+
+  return {
+    advance,
+    reset,
+    get accumulator() {
+      return accumulator;
+    },
+  };
+}

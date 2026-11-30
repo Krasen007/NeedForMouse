@@ -1,0 +1,144 @@
+/**
+ * Pooled 3D traffic. Friendly, rounded, unbranded cartoon cars reusing the
+ * shared `createCar` + `CAR` dimensions/wheel anchors with reduced detail.
+ * Oncoming cars ride the opposite lane, face reversed (`roadYaw+PI`) and
+ * travel `s` decreasing; from-behind cars ride the forward lane, spawn
+ * behind and travel forward faster. Ghosted: no collision outputs, no player
+ * mutation, no score/speed effect. Deterministic `hash`; bounded pool;
+ * fade-in on spawn (no sudden pop-in). `reset()`.
+ */
+import * as THREE from 'three';
+import { CIRCUIT_LENGTH, roadPoint, roadYaw, ROAD } from './road.js';
+import { createCar, CAR } from './car.js';
+import { hash } from './rand.js';
+import { clamp } from './sim.js';
+
+export const TRAFFIC_POOL = 8;
+export const TRAFFIC_ONCOMING = 4;
+export const TRAFFIC_FROM_BEHIND = 4;
+export const ONCOMING_SPEED = 9;
+export const BEHIND_SPEED = 14;
+export const TRAFFIC_LANE = 2.6; // metres right of center; oncoming uses opposite lane
+export const FADE_IN = 0.6; // seconds
+export const WHOOSH_RANGE = 6; // gentle soft whoosh proximity; no collision
+
+export const TRAFFIC_PAINT = [
+  0xff9a4d, 0x7ee8c0, 0x8ad2ff, 0xffd23f, 0xb7ff4d, 0xc9a7ff, 0xff8fab, 0x4fe3ff,
+];
+
+function wrapCircuit(s) {
+  let t = s % CIRCUIT_LENGTH;
+  if (t < 0) t += CIRCUIT_LENGTH;
+  return t;
+}
+
+export function createTraffic(scene, { onPass } = {}) {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const point = new THREE.Vector3();
+  const slots = [];
+  for (let i = 0; i < TRAFFIC_POOL; i++) {
+    const oncoming = i < TRAFFIC_ONCOMING;
+    const paint = TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
+    const car = createCar(group, { detail: 'traffic', paint });
+    const slot = {
+      car,
+      oncoming,
+      s: 0,
+      lane: oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE,
+      speed: oncoming ? ONCOMING_SPEED : BEHIND_SPEED,
+      age: 0,
+      fade: 0,
+      passed: false,
+      index: i,
+    };
+    slots.push(slot);
+    place(slot, 0);
+  }
+
+  function baseSpawn(slot) {
+    const i = slot.index;
+    if (slot.oncoming) {
+      // spawn ahead on opposite lane; s will decrease
+      slot.s = wrapCircuit(120 + i * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30);
+    } else {
+      // spawn behind on forward lane; s will increase forward
+      slot.s = wrapCircuit(-40 - i * 8 + hash(i + 7) * 12);
+    }
+    slot.age = 0;
+    slot.fade = 0;
+    slot.passed = false;
+  }
+
+  function place(slot, time) {
+    roadPoint(slot.s, slot.lane, point);
+    const yaw = roadYaw(slot.s) + (slot.oncoming ? Math.PI : 0);
+    const fade = clamp(slot.fade, 0, 1);
+    slot.car.update({
+      x: point.x,
+      z: point.z,
+      yaw,
+      steer: 0,
+      speed: slot.speed,
+      dt: 0,
+      time,
+      distance: slot.oncoming ? -slot.s : slot.s,
+    });
+    slot.car.group.scale.setScalar(0.001 + 0.999 * fade);
+    slot.car.group.visible = fade > 0.001;
+  }
+
+  // initialize deterministic spawns
+  for (const slot of slots) baseSpawn(slot);
+
+  function update(dt, playerS = 0, playerOffset = 0, time = 0) {
+    const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    const ps = Number.isFinite(playerS) ? playerS : 0;
+
+    for (const slot of slots) {
+      slot.age += safeDt;
+      slot.fade = clamp(slot.age / FADE_IN, 0, 1);
+
+      if (slot.oncoming) {
+        slot.s = wrapCircuit(slot.s - slot.speed * safeDt); // s decreases
+      } else {
+        slot.s = wrapCircuit(slot.s + slot.speed * safeDt); // forward, faster than player
+      }
+
+      // proximity -> soft whoosh + tiny sparkle; NOT a collision; no player effect
+      roadPoint(slot.s, slot.lane, point);
+      const playerPoint = roadPoint(ps, clamp(playerOffset, -ROAD.driveHalf, ROAD.driveHalf), new THREE.Vector3());
+      const dx = point.x - playerPoint.x;
+      const dz = point.z - playerPoint.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < WHOOSH_RANGE && !slot.passed) {
+        slot.passed = true;
+        if (onPass) onPass(slot);
+      } else if (dist > WHOOSH_RANGE * 1.5) {
+        slot.passed = false;
+      }
+
+      place(slot, Number.isFinite(time) ? time : 0);
+    }
+  }
+
+  function reset() {
+    for (const slot of slots) {
+      baseSpawn(slot);
+      place(slot, 0);
+    }
+  }
+
+  return {
+    update,
+    reset,
+    group,
+    slots,
+    get poolSize() { return slots.length; },
+    get oncomingCount() { return slots.filter((s) => s.oncoming).length; },
+    get fromBehindCount() { return slots.filter((s) => !s.oncoming).length; },
+    CAR,
+    TRAFFIC_POOL,
+  };
+}

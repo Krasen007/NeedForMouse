@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "model-procedural-3d-cars": {
+      "source": "MengTo/Skills",
+      "commit": "93b6c196a1c0511128a82be7d23ed25f0e7a1d6b",
+      "sourceType": "github",
+      "skillPath": "agent-skills/game-development/model-procedural-3d-cars/SKILL.md",
+      "computedHash": "d498f8186dc79eab03d9750f0cd513b58f1ba173a0437c2092f9aed63f6a8d08"
+    }
+  }
+}
