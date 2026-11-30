@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH, makeMapConfig, setActiveMapConfig } from './road.js';
+import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH, makeMapConfig, setActiveMapConfig, extraDriveHalfAt } from './road.js';
 import { createCar, CAR, CAR_PAINTS, CAR_HATS } from './car.js';
 import { createWorld } from './world.js';
 import { createStars } from './stars.js';
@@ -374,7 +374,8 @@ function tick(now) {
     sparkleBoost: Math.min(combo * 0.03, 0.2) + Math.abs(curveDrift) * 0.15,
   });
 
-  if (Math.abs(presented.offset) > ROAD.driveHalf * 0.86) {
+  const driveHalfNow = ROAD.driveHalf + Math.max(0, extraDriveHalfAt?.(presented.s) || 0);
+  if (Math.abs(presented.offset) > driveHalfNow * 0.86) {
     world.hit?.(presented.s, presented.offset);
     if (presented.time - (state._lastBoing || 0) > 0.45) { audio.boing(); state._lastBoing = presented.time; }
   }

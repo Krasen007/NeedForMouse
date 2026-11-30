@@ -48,7 +48,9 @@ export function createTraffic(scene, { onPass } = {}) {
       oncoming,
       s: 0,
       lane: oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE,
+      targetLane: oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE,
       speed: oncoming ? ONCOMING_SPEED : BEHIND_SPEED,
+      steer: 0,
       age: 0,
       fade: 0,
       passed: false,
@@ -60,10 +62,13 @@ export function createTraffic(scene, { onPass } = {}) {
 
   function baseSpawn(slot) {
     const i = slot.index + mapSeed * 17;
+    slot.targetLane = slot.oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE;
+    slot.lane = slot.targetLane;
+    slot.steer = 0;
     if (slot.oncoming) {
       slot.s = wrapCircuit(120 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30);
     } else {
-      slot.s = wrapCircuit(-40 - slot.index * 8 + hash(i + 7) * 12);
+      slot.s = wrapCircuit(-80 - slot.index * 22 + hash(i + 7) * 14);
     }
     slot.age = 0;
     slot.fade = 0;
@@ -78,7 +83,7 @@ export function createTraffic(scene, { onPass } = {}) {
       x: point.x,
       z: point.z,
       yaw,
-      steer: 0,
+      steer: slot.steer || 0,
       speed: slot.speed,
       dt: 0,
       time,
@@ -94,20 +99,35 @@ export function createTraffic(scene, { onPass } = {}) {
   function update(dt, playerS = 0, playerOffset = 0, time = 0) {
     const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const ps = Number.isFinite(playerS) ? playerS : 0;
+    const po = clamp(playerOffset, -ROAD.driveHalf, ROAD.driveHalf);
 
     for (const slot of slots) {
       slot.age += safeDt;
       slot.fade = clamp(slot.age / FADE_IN, 0, 1);
 
       if (slot.oncoming) {
-        slot.s = wrapCircuit(slot.s - slot.speed * safeDt); // s decreases
+        slot.s = wrapCircuit(slot.s - slot.speed * safeDt);
+        slot.targetLane = -TRAFFIC_LANE;
       } else {
-        slot.s = wrapCircuit(slot.s + slot.speed * safeDt); // forward, faster than player
+        slot.s = wrapCircuit(slot.s + slot.speed * safeDt);
+        const ds = (ps - slot.s + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+        const behindDist = ds > CIRCUIT_LENGTH / 2 ? CIRCUIT_LENGTH - ds : ds;
+        const approachingFromBehind = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH > CIRCUIT_LENGTH - 90;
+        const lateralGap = Math.abs(slot.lane - po);
+        if (approachingFromBehind && behindDist < 30 && lateralGap < 2.2) {
+          slot.targetLane = po >= 0 ? -TRAFFIC_LANE : TRAFFIC_LANE;
+        } else if (behindDist > 45) {
+          slot.targetLane = TRAFFIC_LANE;
+        }
       }
 
-      // proximity -> soft whoosh + tiny sparkle; NOT a collision; no player effect
+      const prevLane = slot.lane;
+      slot.lane += (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 2.8));
+      slot.lane = clamp(slot.lane, -(ROAD.driveHalf - 1.2), ROAD.driveHalf - 1.2);
+      slot.steer = clamp((slot.lane - prevLane) / Math.max(1e-3, safeDt) * 0.03, -0.35, 0.35);
+
       roadPoint(slot.s, slot.lane, point);
-      const playerPoint = roadPoint(ps, clamp(playerOffset, -ROAD.driveHalf, ROAD.driveHalf), new THREE.Vector3());
+      const playerPoint = roadPoint(ps, po, new THREE.Vector3());
       const dx = point.x - playerPoint.x;
       const dz = point.z - playerPoint.z;
       const dist = Math.hypot(dx, dz);

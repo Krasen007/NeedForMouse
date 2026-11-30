@@ -7,7 +7,7 @@ A simplified, no-failure Need-for-Speed-Heat toddler game. **Core is unchanged:*
 ## World
 - **Bright daylight default / soft starry dusk option** for strong figure-ground contrast. Start screen has big Sun/Moon icons; Sun = bright daylight (default), Moon = soft starry dusk with glowing road edges and extra sparkles. Both earn the same stars; no currency, no rep, no grind.
 - **Road palette**: lighter asphalt; bold clean neon road edges; bright dashes; dusk mode swaps to softer asphalt and brighter cyan edge glow. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
-- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a deterministic periodic layout with sharper smooth chicanes/hairpins and **several branch-like path choices/shortcuts** (gentle left/right fork offsets blended into the drivable ribbon) so the toddler can pick a side; shortcut zones are visually cued with bright left/right road markers. `roadPoint(s+L)=roadPoint(s)`, periodic tangent/slope sampling, road slope analytic/numeric-safe. Sprint-like circuit feel; modest speed **SPEED_BASE=24**, tiny variation ±1; no speed loss for edge or traffic.
+- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a deterministic periodic layout with sharper smooth chicanes/hairpins and **several real shortcut shoulder zones** (left/right path choices that widen drivable space at branch zones) so the toddler can pick a side; shortcut zones are visually cued with bright left/right road markers. `roadPoint(s+L)=roadPoint(s)`, periodic tangent/slope sampling, road slope analytic/numeric-safe. Sprint-like circuit feel; modest speed **SPEED_BASE=24**, tiny variation ±1; no speed loss for edge or traffic.
 - **Scenery**: bright sky; gentle horizon fog; rounded, colorful, friendly, unbranded scenery (trees, houses, lamps, balloons, clouds); hashed `InstancedMesh` pools; chunk-quantized deterministic rebuilds; no `Math.random`. Dusk adds moon/stars and warmer lamp glow.
 - **Squishy, bouncy scenery**: small roadside props wobble/boing/squish when the car drifts near the edge; trees sway gently; no debris, no breaking walls, no harsh crunch sounds. Soft bumpers/edge cushion keep the car on road.
 - **Friendly helpers**: silent cute roadside mascots cheer/wave with animation when the car passes; no dialogue, no text.
@@ -23,7 +23,7 @@ A simplified, no-failure Need-for-Speed-Heat toddler game. **Core is unchanged:*
 
 ## Traffic (ghosted, friendly)
 - Pooled **`TRAFFIC_POOL=8`** procedural **friendly rounded cartoon cars**, shared `CAR` + wheel anchors, reduced detail, no brands, no aggressive looks; deterministic `hash`.
-- **Oncoming** cars: opposite lane, `yaw=roadYaw+π`, `s` decreasing; **from-behind** cars: forward lane, spawned behind, `s` increasing faster than player.
+- **Oncoming** cars: opposite lane, `yaw=roadYaw+π`, `s` decreasing; **from-behind** cars: forward lane, spawned behind, `s` increasing faster than player and they **auto-evade the player lane** when approaching from behind (gentle lane shift, no collision).
 - **Ghosted: no collisions**, no player mutation, no score/speed effect; just glides through with a **soft whoosh + tiny sparkle**; **fade in on spawn** (no pop-in); `reset()`.
 
 ## Collectibles (Sparkle Streak)

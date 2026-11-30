@@ -7,9 +7,6 @@ after 2 laps the user can pick new color of the car,
 the game does not start until the play button is pressed
 after 2 more laps the user can pick customization
 
-currently the day night cycle is not working, lets make it change automatically after 2 laps
-also remember that the win condition is not working ok. it displays the number of stars and a retry button, it should go to a new procedurally generated map. i am talking about the map path.
----
 User: currently the day night cycle is not working, lets make it change automatically after 2 laps
 also remember that the win condition is not working ok. it displays the number of stars and a retry button, it should go to a new procedurally generated map. i am talking about the map path. 
 

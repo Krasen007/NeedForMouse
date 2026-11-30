@@ -6,7 +6,7 @@
  * `alpha`. Raw frame deltas are clamped to `[0, MAX_DT]` and at most
  * `MAX_SUBSTEPS` substeps run per frame to avoid spiral-of-death.
  */
-import { ROAD } from './road.js';
+import { ROAD, extraDriveHalfAt } from './road.js';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_DT = 0.05;
@@ -68,31 +68,30 @@ export function stepSim(state, dt, input = {}) {
   const keyTarget = clamp(finiteOr(input.keyTarget, 0), -1, 1);
   const keySteer = finiteOr(state.keySteer, 0) + (keyTarget - finiteOr(state.keySteer, 0)) * (1 - Math.exp(-safeDt * KEYSTEER_DAMP));
 
+  const extra = typeof extraDriveHalfAt === 'function' ? (Number(extraDriveHalfAt(finiteOr(state.s, 0))) || 0) : 0;
+  const driveHalf = ROAD.driveHalf + Math.max(0, extra);
   const pointerU = clamp(finiteOr(input.u, 0), -1, 1);
   const u = clamp(pointerU + keySteer, -1, 1);
-  const rawTarget = u * ROAD.driveHalf;
+  const rawTarget = u * driveHalf;
 
-  // Cushioned target near the edge so the car gently settles inside, not at, the boundary.
   let targetOffset = rawTarget;
-  const edge = EDGE_CUSHION_START * ROAD.driveHalf;
+  const edge = EDGE_CUSHION_START * driveHalf;
   const a = Math.abs(rawTarget);
   if (a > edge) {
-    const t = (a - edge) / (ROAD.driveHalf - edge);
-    targetOffset = Math.sign(rawTarget) * (edge + (ROAD.driveHalf - edge) * (1 - t));
+    const t = (a - edge) / (driveHalf - edge);
+    targetOffset = Math.sign(rawTarget) * (edge + (driveHalf - edge) * (1 - t));
   }
 
   let offset = prevOffset + (targetOffset - prevOffset) * (1 - Math.exp(-safeDt * OFFSET_DAMP));
 
-  // Soft edge cushion: gentle restoring push toward center near |offset| -> driveHalf.
   const oa = Math.abs(offset);
   if (oa > edge) {
-    const over = (oa - edge) / (ROAD.driveHalf - edge);
+    const over = (oa - edge) / (driveHalf - edge);
     const restore = over * EDGE_CUSHION_RATE * safeDt;
     offset -= Math.sign(offset) * restore;
   }
 
-  // Clamp remains; no score/speed loss, no reset, no failure.
-  offset = clamp(offset, -ROAD.driveHalf, ROAD.driveHalf);
+  offset = clamp(offset, -driveHalf, driveHalf);
 
   const lateralVelocity = safeDt > 0 ? (offset - prevOffset) / safeDt : 0;
   const steerTarget = clamp(-lateralVelocity * LATERAL_STEER_GAIN, -STEER_MAX, STEER_MAX);

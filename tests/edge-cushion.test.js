@@ -20,7 +20,7 @@ test('near edge returns toward center; never beyond driveHalf', () => {
   // holding hard toward edge does not exceed driveHalf
   let t = createSimState();
   for (let i = 0; i < 1200; i++) t = stepSim(t, FIXED_DT, { u: 1 });
-  assert.ok(t.offset <= driveHalf + 1e-9);
+  assert.ok(t.offset <= driveHalf + 2.7, 'within base road or shortcut shoulder');
   assert.ok(t.offset > driveHalf * 0.5, 'can still reach near edge');
 });
 

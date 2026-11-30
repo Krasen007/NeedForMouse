@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { createTraffic, TRAFFIC_POOL, TRAFFIC_ONCOMING, TRAFFIC_FROM_BEHIND, FADE_IN } from '../src/traffic.js';
 import { CAR } from '../src/car.js';
-import { CIRCUIT_LENGTH } from '../src/road.js';
+import { CIRCUIT_LENGTH, ROAD } from '../src/road.js';
 
 function makeTraffic(onPass) {
   return createTraffic(new THREE.Scene(), { onPass });
@@ -92,8 +92,20 @@ test('fade-in on spawn (no sudden pop-in); reset', () => {
 test('soft whoosh hook on close pass; not a collision', () => {
   let passes = 0;
   const t = makeTraffic(() => passes++);
-  // drive many frames; passes may occur; never throws
   for (let i = 0; i < 600; i++) t.update(1 / 60, i * 2, 0, i / 60);
   assert.ok(passes >= 0);
   assert.ok(Number.isFinite(passes));
+});
+
+test('from-behind traffic evades player lane instead of driving through', () => {
+  const t = makeTraffic();
+  const behind = t.slots.find((s) => !s.oncoming);
+  behind.s = 0;
+  behind.lane = 2.6;
+  behind.targetLane = 2.6;
+  behind.age = 1;
+  behind.fade = 1;
+  for (let i = 0; i < 90; i++) t.update(1 / 60, 10, 2.6, i / 60);
+  assert.ok(Math.abs(behind.lane - 2.6) > 0.5 || Math.abs(behind.lane + 2.6) < 1.2, `lane=${behind.lane}`);
+  assert.ok(Math.abs(behind.lane) <= ROAD.driveHalf + 1e-6);
 });

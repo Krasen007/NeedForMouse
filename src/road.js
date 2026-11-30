@@ -64,25 +64,29 @@ function wrapS(s, L = activeMap.length) {
   return t;
 }
 
-function branchOffset(s, map = activeMap) {
+export function branchInfoAt(s, map = activeMap) {
   const ss = wrapS(s, map.length);
-  let out = 0;
+  let best = null;
   for (const b of map.branches) {
     const half = b.len / 2;
     const d = signedDist(ss, b.center, map.length);
-    if (Math.abs(d) > half) continue;
-    const t = (d + half) / b.len; // 0..1
+    const ad = Math.abs(d);
+    if (ad > half) continue;
+    const t = (d + half) / b.len;
     const env = Math.sin(t * Math.PI);
-    const shape = Math.sin(t * Math.PI) * (0.7 + 0.3 * Math.sin(t * TAU));
-    out += b.side * b.amp * env * shape;
+    if (!best || env > best.env) best = { ...b, d, t, env };
   }
-  return out;
+  return best;
 }
 
-function branchSlope(s, map = activeMap) {
-  const eps = 0.5;
-  return (branchOffset(s + eps, map) - branchOffset(s - eps, map)) / (2 * eps);
+export function extraDriveHalfAt(s, map = activeMap) {
+  const b = branchInfoAt(s, map);
+  if (!b) return 0;
+  return b.env * 2.6;
 }
+
+function branchOffset() { return 0; }
+function branchSlope() { return 0; }
 
 function signedDist(s, center, L) {
   let d = s - center;
