@@ -66,9 +66,17 @@ export function createTraffic(scene, { onPass } = {}) {
     slot.lane = slot.targetLane;
     slot.steer = 0;
     if (slot.oncoming) {
+      slot.speed = ONCOMING_SPEED;
       slot.s = wrapCircuit(120 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30);
     } else {
-      slot.s = wrapCircuit(-80 - slot.index * 22 + hash(i + 7) * 14);
+      // Variable deterministic speed per car: some slower (17..21) so player catches up,
+      // some faster (28..33) so they catch up from behind and overtake!
+      const hSpeed = hash(slot.index * 19 + mapSeed * 31);
+      const isCatchable = slot.index % 2 === 0;
+      slot.speed = isCatchable ? (17 + hSpeed * 4.5) : (28 + hSpeed * 5.5);
+      slot.s = isCatchable
+        ? wrapCircuit(85 + slot.index * 55 + hash(i + 7) * 35)
+        : wrapCircuit(-55 - slot.index * 26 + hash(i + 7) * 18);
     }
     slot.age = 0;
     slot.fade = 0;
@@ -119,8 +127,19 @@ export function createTraffic(scene, { onPass } = {}) {
         const aheadDist = (slot.s - ps + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
         const behindDist = (ps - slot.s + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
         if (aheadDist > 160 && aheadDist < CIRCUIT_LENGTH - 130 && slot.age > 2) {
-          // Recycle far-ahead overtaking car back behind the player with smooth fade-in
-          slot.s = wrapCircuit(ps - 65 - hash(slot.index * 13 + Math.floor(time) + mapSeed) * 45);
+          // Recycle far-ahead car back behind or ahead depending on its speed
+          const hRespawn = hash(slot.index * 13 + Math.floor(time) + mapSeed);
+          slot.s = slot.speed > 24
+            ? wrapCircuit(ps - 65 - hRespawn * 45)
+            : wrapCircuit(ps + 95 + hRespawn * 45);
+          slot.age = 0;
+          slot.fade = 0;
+          slot.passed = false;
+        }
+        if (behindDist > 130 && behindDist < CIRCUIT_LENGTH - 160 && slot.age > 2 && slot.speed < 24) {
+          // Slower car that fell far behind respawns ahead so the player can catch up to it again
+          const hRespawn = hash(slot.index * 23 + Math.floor(time) + mapSeed);
+          slot.s = wrapCircuit(ps + 95 + hRespawn * 45);
           slot.age = 0;
           slot.fade = 0;
           slot.passed = false;

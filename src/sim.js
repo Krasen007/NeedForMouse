@@ -94,9 +94,9 @@ export function stepSim(state, dt, input = {}) {
   offset = clamp(offset, -driveHalf, driveHalf);
 
   const island = typeof splitIslandAt === 'function' ? splitIslandAt(finiteOr(state.s, 0)) : null;
-  if (island && Math.abs(offset) < island.halfWidth + 0.55) {
-    const side = offset >= 0 ? 1 : -1;
-    const targetLane = side * (island.halfWidth + 0.65);
+  if (island && Math.abs(offset - island.center) < island.halfWidth + 0.45) {
+    const side = offset >= island.center ? 1 : -1;
+    const targetLane = island.center + side * (island.halfWidth + 0.55);
     offset += (targetLane - offset) * (1 - Math.exp(-safeDt * 10));
   }
 

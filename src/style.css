@@ -48,10 +48,16 @@ body.started #hud {
   opacity: 1;
 }
 
-#score {
+.hud-left {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
   left: max(20px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#score, #lap-badge {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -61,12 +67,18 @@ body.started #hud {
   border: 3px solid rgba(23, 19, 49, 0.18);
   box-shadow: 0 8px 26px rgba(10, 6, 30, 0.18);
   color: #171331;
-  font-size: clamp(30px, 4.2vw, 46px);
+  font-size: clamp(26px, 3.6vw, 42px);
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   backdrop-filter: blur(6px);
   transition: transform 0.15s ease;
+}
+
+.flag-icon {
+  width: 0.95em;
+  height: 0.95em;
+  color: #ff2f7e;
 }
 
 #score.pop {
@@ -168,6 +180,7 @@ body.dusk .mode-btn {
 .mode-btn.active { box-shadow: 0 0 0 6px rgba(255, 211, 77, 0.45), 0 0 22px rgba(255, 47, 126, 0.35); transform: scale(1.06); }
 body.dusk { background: #140f2d; }
 body.dusk #score,
+body.dusk #lap-badge,
 body.dusk .hud-btn,
 body.dusk #mute {
   background: rgba(22, 17, 46, 0.78);
@@ -221,6 +234,67 @@ body.dusk .picker-tray {
   transform: scale(1.08);
 }
 .custom-chip svg { width: 22px; height: 22px; }
+
+/* ---------- Stage / Garage Menu (docked low so car stays visible) ---------- */
+
+.stage-menu {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  z-index: 12;
+  transition: opacity 0.25s ease, visibility 0.25s;
+}
+.stage-menu.hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+.stage-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 26px;
+  border-radius: 28px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(255, 240, 224, 0.78));
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 18px 46px rgba(23, 19, 49, 0.24), 0 0 32px rgba(0, 229, 255, 0.28);
+  backdrop-filter: blur(12px);
+}
+body.dusk .stage-card {
+  background: linear-gradient(145deg, rgba(24, 18, 52, 0.9), rgba(45, 20, 74, 0.84));
+  border-color: rgba(0, 229, 255, 0.55);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 36px rgba(255, 47, 126, 0.42);
+}
+.garage-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.garage-row.hidden { display: none; }
+.next-map-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border-radius: 999px;
+  border: 3px solid #171331;
+  background: var(--lime);
+  color: #171331;
+  font-size: 22px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #6b9c06, 0 12px 24px rgba(0, 0, 0, 0.22);
+  transition: transform 0.12s ease;
+}
+.next-map-btn:hover { transform: scale(1.05); }
+.next-map-btn:active { transform: scale(0.95); }
+.next-map-btn svg { width: 24px; height: 24px; }
 
 #start.hidden,
 body.started #start {

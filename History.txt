@@ -38,3 +38,8 @@ User: yes make  make the shortcut entrance/exit geometry even more explicit (a v
 
 also work on the visual fidelity of the game 
 The game leans heavily into a vibrant Miami motif, featuring bright sunshine during the day and neon-drenched streets at night, all backed by a fitting rock-themed soundtrack. Nighttime—especially when raining—is the visual highlight, featuring slick menus, detailed car models with animated raindrops, and dynamic lighting that looks best when blurring past at 150 mph. its destructible environments (crumbling stone walls, splintering trees, and individual crash barriers) keep the visual momentum flowing smoothly.
+
+---
+[User Request]:
+the procedural map does not feel really implemented, the path the car takes is the same, it should differ the curves, the shortcuts should be a separate real gravel path the car takes as it leaves the track to take a shorter path to continue on the track, add lap counter on the hud, after 1 lap pass, show menu where we see our car, then the user presses the button next map, then lap 2 as a new proceduraly created track begins, after lap 2 is done (the second track) the garage menu opens the player car is visible they can pick a new color, then continue to night etc. the BEHIND_SPEED should be random or variable for each car so the player can actually reach them and catch up to them
+i did not see any Roadside Barriers or debris, all i see is trees and houses that are not destroyed properly when the car moves trough them, the Rock Soundtrack should also be proceduraly generated, also i did not hear it

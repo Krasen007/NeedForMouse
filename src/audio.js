@@ -5,11 +5,14 @@
  * and a happy finish cheer. Easy mute. Safe when no AudioContext exists.
  * No assets. No punishing audio.
  */
-const MASTER_GAIN = 0.8;
-const ENGINE_GAIN = 0.045; // capped comfortable volume
+import { hash } from './rand.js';
+
+const MASTER_GAIN = 0.85;
+const ENGINE_GAIN = 0.04; // capped comfortable volume
 const FILTER_Q = 0.7; // lower Q than before
 const FILTER_BASE = 320;
 const FILTER_SPAN = 6;
+const ROCK_SCALE = [82.41, 98.0, 110.0, 123.47, 146.83, 164.81];
 
 export function createAudio() {
   let ctx = null;
@@ -23,8 +26,26 @@ export function createAudio() {
   let available = true;
   let nextBeatTime = 0;
   let beatStep = 0;
-  const ROCK_BASS = [82.41, 82.41, 98.0, 82.41, 110.0, 98.0, 123.47, 110.0];
-  const ROCK_CHORD = [164.81, 0, 196.0, 164.81, 220.0, 0, 246.94, 220.0];
+  let riffSeed = 1;
+  let rockPattern = [];
+
+  function generateRockPattern(seed = 1) {
+    const s = Number.isFinite(seed) ? seed : 1;
+    const out = [];
+    for (let i = 0; i < 16; i++) {
+      const barRoot = i < 4 ? 0 : i < 8 ? 1 : i < 12 ? 2 : 3;
+      const pick = hash(s * 17 + i * 7);
+      const bassIdx = pick < 0.65 ? barRoot : Math.min(ROCK_SCALE.length - 1, barRoot + 2);
+      const accent = i % 2 === 0 || pick > 0.72;
+      const leadIdx = (barRoot + Math.floor(hash(s * 31 + i * 11) * 4)) % ROCK_SCALE.length;
+      out.push({
+        bass: ROCK_SCALE[bassIdx],
+        chord: accent ? ROCK_SCALE[leadIdx] * 2 : 0,
+      });
+    }
+    return out;
+  }
+  rockPattern = generateRockPattern(1);
 
   function ensure() {
     if (!available) return false;
@@ -91,30 +112,36 @@ export function createAudio() {
   function stepRockTrack(now) {
     if (!ctx || !master || muted) return;
     if (nextBeatTime < now - 0.5) nextBeatTime = now;
-    while (nextBeatTime < now + 0.18) {
-      const idx = beatStep % ROCK_BASS.length;
-      const bassF = ROCK_BASS[idx];
-      const chordF = ROCK_CHORD[idx];
+    while (nextBeatTime < now + 0.22) {
+      const idx = beatStep % rockPattern.length;
+      const step = rockPattern[idx];
       // Driving rock bassline
-      tone(bassF, nextBeatTime, 0.16, 'triangle', 0.055);
-      // Power-chord fifths (root + 5th) on accented 8th notes
-      if (chordF > 0) {
-        tone(chordF, nextBeatTime, 0.18, 'square', 0.024);
-        tone(chordF * 1.498, nextBeatTime, 0.18, 'triangle', 0.026);
+      tone(step.bass, nextBeatTime, 0.17, 'triangle', 0.14);
+      // Electric power-chord fifths (root + 5th)
+      if (step.chord > 0) {
+        tone(step.chord, nextBeatTime, 0.18, 'square', 0.085);
+        tone(step.chord * 1.498, nextBeatTime, 0.18, 'triangle', 0.09);
       }
-      // Kick on 0, 4; snare-click on 2, 6
+      // Punchy kick on 0, 4, 8, 12; snare on 2, 6, 10, 14
       if (idx % 4 === 0) {
-        tone(95, nextBeatTime, 0.09, 'sine', 0.06);
+        tone(110, nextBeatTime, 0.1, 'sine', 0.16);
       } else if (idx % 4 === 2) {
-        tone(340, nextBeatTime, 0.06, 'triangle', 0.032);
+        tone(360, nextBeatTime, 0.08, 'square', 0.07);
+        tone(220, nextBeatTime, 0.09, 'triangle', 0.08);
       }
-      nextBeatTime += 0.22;
+      nextBeatTime += 0.21;
       beatStep++;
     }
   }
 
+  function setSeed(seed) {
+    riffSeed = Number.isFinite(seed) ? seed : 1;
+    rockPattern = generateRockPattern(riffSeed);
+  }
+
   function update(speed) {
     if (!ctx || !running) return;
+    if (ctx.state === 'suspended') ctx.resume();
     const s = Number.isFinite(speed) ? speed : 0;
     const now = ctx.currentTime;
     // gentle pitch tied to speed; monotonic
@@ -217,7 +244,7 @@ export function createAudio() {
 
   return {
     ensure, start, update, chime, whoosh, sparkle, cheer, horn, boing,
-    toggleMute, setMuted, setPaused, reset,
+    toggleMute, setMuted, setPaused, reset, setSeed,
     get muted() { return muted; },
     get available() { return available; },
     get running() { return running; },

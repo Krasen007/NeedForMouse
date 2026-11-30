@@ -170,19 +170,21 @@ function makeScenery(scene, getSeed = () => 1) {
   propGeo.translate(0, 0.45, 0);
   const propMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
 
-  const barrierGeo = new THREE.BoxGeometry(0.55, 0.75, 2.2);
-  barrierGeo.translate(0, 0.375, 0);
-  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true });
+  const barrierGeo = new THREE.BoxGeometry(0.65, 0.85, 2.6);
+  barrierGeo.translate(0, 0.425, 0);
+  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, flatShading: true });
 
-  const DEBRIS_POOL = 48;
-  const BARRIER_POOL = 28;
-  const debrisGeo = new THREE.BoxGeometry(0.42, 0.34, 0.48);
-  const debrisMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
+  const DEBRIS_POOL = 64;
+  const BARRIER_POOL = 40;
+  const debrisGeo = new THREE.BoxGeometry(0.55, 0.45, 0.62);
+  const debrisMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true });
   const debris = instanced(debrisGeo, debrisMat, DEBRIS_POOL);
   const debrisState = Array.from({ length: DEBRIS_POOL }, () => ({
     x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, life: 0,
   }));
   let debrisCursor = 0;
+  const brokenKeys = new Set();
+  const destructibles = [];
 
   const trunks = instanced(trunkGeometry, trunkMaterial, TREE_POOL);
   const pinesA = instanced(pineGeometryA, foliageMaterial, TREE_POOL);
@@ -279,33 +281,52 @@ function makeScenery(scene, getSeed = () => 1) {
   let lastHitBurstS = -9999;
   const hitPt = new THREE.Vector3();
 
+  function spawnDebrisBurst(sAt, latAt, palette) {
+    roadPoint(sAt, latAt, hitPt);
+    const side = latAt >= 0 ? 1 : -1;
+    for (let j = 0; j < 10; j++) {
+      const idx = debrisCursor++ % DEBRIS_POOL;
+      const d = debrisState[idx];
+      const h1 = hash(sAt * 0.7 + j * 13);
+      const h2 = hash(sAt * 1.1 + j * 19);
+      d.x = hitPt.x + (h1 - 0.5) * 1.1;
+      d.y = 0.45 + h2 * 0.7;
+      d.z = hitPt.z + (h2 - 0.5) * 1.1;
+      d.vx = side * (3.5 + h1 * 6.5) + (h2 - 0.5) * 5;
+      d.vy = 5.5 + h2 * 6.5;
+      d.vz = (h1 - 0.5) * 7;
+      d.rx = h1 * Math.PI;
+      d.ry = h2 * Math.PI;
+      d.life = 1.25;
+      color.set(palette[(j + Math.floor(h1 * palette.length)) % palette.length]);
+      debris.setColorAt(idx, color);
+    }
+    if (debris.instanceColor) debris.instanceColor.needsUpdate = true;
+  }
+
   function hit(s, lateral) {
     bumpS = Number.isFinite(s) ? s : bumpS;
     bumpLateral = Number.isFinite(lateral) ? lateral : bumpLateral;
     wobble = 1;
-    if (Math.abs(bumpS - lastHitBurstS) > 3.5) {
+    let destroyedAny = false;
+    for (const item of destructibles) {
+      if (brokenKeys.has(item.key)) continue;
+      if (Math.abs(item.s - bumpS) < 3.6 && Math.abs(item.lateral - bumpLateral) < 2.2) {
+        brokenKeys.add(item.key);
+        destroyedAny = true;
+        spawnDebrisBurst(item.s, item.lateral, item.palette);
+      }
+    }
+    if (destroyedAny) {
+      lastChunk = NaN;
+      return true;
+    }
+    if (Math.abs(bumpS - lastHitBurstS) > 4.5) {
       lastHitBurstS = bumpS;
       const side = bumpLateral >= 0 ? 1 : -1;
-      roadPoint(bumpS + 1.5, side * (ROAD.halfWidth + 0.6), hitPt);
-      const palette = [0xff5fa2, 0x00e5ff, 0xffd23f, 0xd8dce8, 0x8a5a34];
-      for (let j = 0; j < 6; j++) {
-        const d = debrisState[debrisCursor++ % DEBRIS_POOL];
-        const h1 = hash(bumpS * 0.7 + j * 13);
-        const h2 = hash(bumpS * 1.1 + j * 19);
-        d.x = hitPt.x + (h1 - 0.5) * 0.8;
-        d.y = 0.4 + h2 * 0.6;
-        d.z = hitPt.z + (h2 - 0.5) * 0.8;
-        d.vx = side * (3 + h1 * 5) + (h2 - 0.5) * 4;
-        d.vy = 4.5 + h2 * 5.5;
-        d.vz = (h1 - 0.5) * 6;
-        d.rx = h1 * Math.PI;
-        d.ry = h2 * Math.PI;
-        d.life = 1.1;
-        color.set(palette[(j + Math.floor(h1 * 5)) % palette.length]);
-        debris.setColorAt((debrisCursor - 1) % DEBRIS_POOL, color);
-      }
-      if (debris.instanceColor) debris.instanceColor.needsUpdate = true;
+      spawnDebrisBurst(bumpS + 1.5, side * ROAD.driveHalf, [0xff5fa2, 0x00e5ff, 0xffd23f, 0xd8dce8]);
     }
+    return false;
   }
 
   function updateDebris() {
@@ -366,6 +387,7 @@ function makeScenery(scene, getSeed = () => 1) {
     posts.count = bulbs.count = 0;
     props.count = 0;
     barriers.count = 0;
+    destructibles.length = 0;
     for (const glow of lampGlows) glow.visible = false;
 
     const firstChunk = chunk - 2;
@@ -432,18 +454,35 @@ function makeScenery(scene, getSeed = () => 1) {
         }
       }
 
-      if (barriers.count < BARRIER_POOL && hash(k + 57) < 0.6) {
+      if (barriers.count < BARRIER_POOL && hash(k + 57) < 0.75) {
         const side = hash(k + 63) > 0.5 ? 1 : -1;
         const sB = k * CHUNK + 14;
-        roadPoint(sB, side * (ROAD.halfWidth + 0.85), point);
-        dummy.position.set(point.x, 0, point.z);
-        dummy.rotation.set(0, hash(k * 5 + side) * 0.25, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        barriers.setMatrixAt(barriers.count, dummy.matrix);
-        color.set(k % 2 === 0 ? 0xff5fa2 : 0xeaf0ff);
-        barriers.setColorAt(barriers.count, color);
-        barriers.count++;
+        const latB = side * (ROAD.driveHalf - 0.15);
+        const keyB = `b:${k}:${side}`;
+        if (!brokenKeys.has(keyB)) {
+          roadPoint(sB, latB, point);
+          dummy.position.set(point.x, 0, point.z);
+          dummy.rotation.set(0, hash(k * 5 + side) * 0.25, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          barriers.setMatrixAt(barriers.count, dummy.matrix);
+          color.set(k % 2 === 0 ? 0xff5fa2 : 0xffd23f);
+          barriers.setColorAt(barriers.count, color);
+          barriers.count++;
+          destructibles.push({ key: keyB, s: sB, lateral: latB, palette: [0xff5fa2, 0xffd23f, 0xffffff, 0x00e5ff] });
+        }
+      }
+
+      if (trunks.count < TREE_POOL && hash(k + 73) < 0.4) {
+        const side = hash(k + 77) > 0.5 ? 1 : -1;
+        const sT = k * CHUNK + 20;
+        const latT = side * (ROAD.driveHalf + 0.35);
+        const keyT = `t:${k}:${side}`;
+        if (!brokenKeys.has(keyT)) {
+          roadPoint(sT, latT, point);
+          placeTree(point.x, point.z, hash(k + 79) * Math.PI * 2, 0.72, 0.88);
+          destructibles.push({ key: keyT, s: sT, lateral: latT, palette: [0x8a5a34, 0x3ba858, 0x62d478] });
+        }
       }
 
       if (props.count < PROP_POOL && hash(k + 91) < 0.45) {
@@ -474,6 +513,9 @@ function makeScenery(scene, getSeed = () => 1) {
     lastChunk = NaN;
     wobble = 0;
     bumpS = -9999;
+    brokenKeys.clear();
+    destructibles.length = 0;
+    for (const d of debrisState) { d.life = 0; d.y = -999; }
     update(0, 0);
   }
 

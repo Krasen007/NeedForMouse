@@ -21,15 +21,16 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export function makeMapConfig(seed = 1) {
   const s = Number.isFinite(seed) ? seed : 1;
-  const ringX = 136 + hash(s + 11) * 34;
-  const ringZ = 104 + hash(s + 13) * 34;
-  const chicaneX = 24 + hash(s + 17) * 20;
-  const chicaneZ = 16 + hash(s + 19) * 20;
+  const dir = hash(s + 15) > 0.5 ? 1 : -1;
+  const ringX = (95 + hash(s + 11) * 95) * dir;
+  const ringZ = 80 + hash(s + 13) * 95;
+  const chicaneX = 32 + hash(s + 17) * 44;
+  const chicaneZ = 28 + hash(s + 19) * 44;
   const phaseA = hash(s + 23) * TAU;
   const phaseB = hash(s + 29) * TAU;
   const phaseC = hash(s + 31) * TAU;
-  const h3x = 0.3 + hash(s + 37) * 0.5;
-  const h3z = 0.3 + hash(s + 41) * 0.5;
+  const h3x = 0.35 + hash(s + 37) * 0.65;
+  const h3z = 0.35 + hash(s + 41) * 0.65;
   const branchA = 0.16 + hash(s + 43) * 0.1;
   const branchB = 0.5 + hash(s + 47) * 0.1;
   const branchC = 0.78 + hash(s + 53) * 0.08;
@@ -42,9 +43,9 @@ export function makeMapConfig(seed = 1) {
     h3x, h3z,
     branches: [branchA, branchB, branchC].map((t, i) => {
       const center = wrapS(t * CIRCUIT_LENGTH, CIRCUIT_LENGTH);
-      const len = 72 + hash(s + 61 + i) * 28;
+      const len = 84 + hash(s + 61 + i) * 28;
       const side = hash(s + 71 + i) > 0.5 ? 1 : -1;
-      const amp = 2.2 + hash(s + 79 + i) * 1.2;
+      const amp = 7.5 + hash(s + 79 + i) * 2.5;
       return { center, len, side, amp };
     }),
   };
@@ -82,20 +83,32 @@ export function branchInfoAt(s, map = activeMap) {
 export function extraDriveHalfAt(s, map = activeMap) {
   const b = branchInfoAt(s, map);
   if (!b) return 0;
-  return b.env * 2.8;
+  return b.env * 2.6;
+}
+
+export function shortcutCenterAt(s, map = activeMap) {
+  const b = branchInfoAt(s, map);
+  if (!b) return null;
+  return {
+    offset: b.side * (ROAD.driveHalf + b.env * 2.4),
+    side: b.side,
+    env: b.env,
+    halfWidth: 2.6,
+  };
 }
 
 export function isOnShortcut(s, offset, map = activeMap) {
   const b = branchInfoAt(s, map);
-  if (!b || b.env < 0.15) return false;
+  if (!b || b.env < 0.12) return false;
   if (!Number.isFinite(offset)) return false;
-  return Math.sign(offset) === b.side && Math.abs(offset) > 0.9;
+  return Math.sign(offset) === b.side && Math.abs(offset) > ROAD.driveHalf - 0.3;
 }
 
 export function splitIslandAt(s, map = activeMap) {
   const b = branchInfoAt(s, map);
-  if (!b || b.env < 0.25) return null;
-  return { center: 0, halfWidth: 0.75 * b.env, side: b.side, env: b.env };
+  if (!b || b.env < 0.28) return null;
+  // Physical median/grass gap between main asphalt lane and gravel shortcut
+  return { center: b.side * (ROAD.driveHalf - 0.5), halfWidth: 0.65 * b.env, side: b.side, env: b.env };
 }
 
 function branchOffset() { return 0; }
@@ -335,6 +348,7 @@ export function createRoad(scene) {
   const dashGeo = makeDashGeometry();
   const choiceGeoL = makeDashGeometry();
   const choiceGeoR = makeDashGeometry();
+  const gravelGeo = makeDashGeometry();
   const islandGeo = makeDashGeometry();
   const arrowGeo = makeDashGeometry();
 
@@ -352,6 +366,12 @@ export function createRoad(scene) {
     dashGeo,
     new THREE.MeshBasicMaterial({ color: ROAD_COLORS.dash, toneMapped: false }),
   );
+  const gravelMat = new THREE.MeshStandardMaterial({ color: 0xc9ae7e, roughness: 0.96, metalness: 0.02 });
+  const gravelMesh = new THREE.Mesh(gravelGeo, gravelMat);
+  gravelMesh.position.y = 0.01;
+  gravelMesh.frustumCulled = false;
+  scene.add(gravelMesh);
+
   const choiceMat = new THREE.MeshBasicMaterial({ color: 0xff8fab, toneMapped: false, transparent: true, opacity: 0.95 });
   const choiceL = new THREE.Mesh(choiceGeoL, choiceMat.clone());
   const choiceR = new THREE.Mesh(choiceGeoR, choiceMat.clone());
@@ -422,10 +442,12 @@ export function createRoad(scene) {
 
     const lPos = choiceGeoL.attributes.position.array;
     const rPos = choiceGeoR.attributes.position.array;
+    const gPos = gravelGeo.attributes.position.array;
     const iPos = islandGeo.attributes.position.array;
     const aPos = arrowGeo.attributes.position.array;
     let lc = 0;
     let rc = 0;
+    let gc = 0;
     let ic = 0;
     let ac = 0;
     let curbCount = 0;
@@ -454,51 +476,67 @@ export function createRoad(scene) {
 
     const branches = map?.branches || [];
     for (const b of branches) {
-      const start = b.center - b.len * 0.45;
-      const end = b.center + b.len * 0.45;
-      for (let ss = start; ss < end && lc < DASH_SLOTS && rc < DASH_SLOTS; ss += 9) {
-        const t = (ss - start) / Math.max(1, end - start);
-        const wig = Math.sin(t * Math.PI) * b.amp * 0.55;
-        const off = b.side * (1.5 + wig);
-        const len = 4.6;
+      const start = b.center - b.len * 0.5;
+      const end = b.center + b.len * 0.5;
+      const stepS = 4;
+      for (let ss = start; ss < end; ss += stepS) {
         const sA = ss;
-        const sB = ss + len;
+        const sB = Math.min(end, ss + stepS);
         if (sB < base - 10 || sA > windowEnd + 10) continue;
+        const tA = (sA - start) / Math.max(1, end - start);
+        const tB = (sB - start) / Math.max(1, end - start);
+        const envA = Math.sin(clamp(tA, 0, 1) * Math.PI);
+        const envB = Math.sin(clamp(tB, 0, 1) * Math.PI);
+        const offA = b.side * (ROAD.driveHalf + envA * 2.4);
+        const offB = b.side * (ROAD.driveHalf + envB * 2.4);
+
         const txA = roadSlope(sA), tzA = roadTangentZ(sA), invA = 1 / Math.hypot(txA, tzA), nxA = -tzA * invA, nzA = txA * invA;
         const txB = roadSlope(sB), tzB = roadTangentZ(sB), invB = 1 / Math.hypot(txB, tzB), nxB = -tzB * invB, nzB = txB * invB;
-        const cxA = roadX(sA) + nxA * off, czA = roadZ(sA) + nzA * off;
-        const cxB = roadX(sB) + nxB * off, czB = roadZ(sB) + nzB * off;
-        const opp = -off * 0.6;
-        const oxA = roadX(sA) + nxA * opp, ozA = roadZ(sA) + nzA * opp;
-        const oxB = roadX(sB) + nxB * opp, ozB = roadZ(sB) + nzB * opp;
-        // Shortcut side gets cyan (choiceL), main side gets orange (choiceR)
-        if (lc < DASH_SLOTS) pushQuad(lPos, lc++, cxA, czA, nxA, nzA, 0.26, cxB, czB, nxB, nzB, 0.26, 0.03);
-        if (rc < DASH_SLOTS) pushQuad(rPos, rc++, oxA, ozA, nxA, nzA, 0.2, oxB, ozB, nxB, nzB, 0.2, 0.028);
+        const cxA = roadX(sA) + nxA * offA, czA = roadZ(sA) + nzA * offA;
+        const cxB = roadX(sB) + nxB * offB, czB = roadZ(sB) + nzB * offB;
 
-        // Repeat speed chevrons along the shortcut lane
-        if (t > 0.18 && t < 0.82) {
-          pushChevron(ss + 2.2, off, 0.72, 2.4, 0);
+        // Continuous separate gravel shortcut roadbed (5.4m wide)
+        if (gc < DASH_SLOTS) {
+          pushQuad(gPos, gc++, cxA, czA, nxA, nzA, 2.7, cxB, czB, nxB, nzB, 2.7, 0.012);
+        }
+        // Cyan/gold edge dashes along the gravel shortcut + orange main-lane hint
+        if (Math.floor((ss - start) / stepS) % 2 === 0) {
+          if (lc < DASH_SLOTS) {
+            pushQuad(lPos, lc++, cxA + nxA * b.side * 2.45, czA + nzA * b.side * 2.45, nxA, nzA, 0.2,
+              cxB + nxB * b.side * 2.45, czB + nzB * b.side * 2.45, nxB, nzB, 0.2, 0.025);
+          }
+          const mainHintOff = b.side * (ROAD.halfWidth - 2.6);
+          if (rc < DASH_SLOTS) {
+            pushQuad(rPos, rc++, roadX(sA) + nxA * mainHintOff, roadZ(sA) + nzA * mainHintOff, nxA, nzA, 0.18,
+              roadX(sB) + nxB * mainHintOff, roadZ(sB) + nzB * mainHintOff, nxB, nzB, 0.18, 0.025);
+          }
+        }
+        if (Math.floor((ss - start) / stepS) % 3 === 1 && tA > 0.14 && tA < 0.86) {
+          pushChevron(sA + 2, offA, 0.78, 2.5, 0);
         }
       }
 
-      // Continuous painted & 3D raised split island down the middle of the branch
-      const islStart = start + b.len * 0.12;
-      const islEnd = end - b.len * 0.12;
+      // Split island curbs & painted gore between main asphalt edge and gravel path
+      const islStart = start + b.len * 0.14;
+      const islEnd = end - b.len * 0.14;
       for (let is = islStart; is < islEnd; is += 5.5) {
         if (is + 5.5 < base - 10 || is > windowEnd + 10) continue;
         const tMid = (is + 2.75 - start) / Math.max(1, end - start);
         const env = Math.sin(clamp(tMid, 0, 1) * Math.PI);
+        const islOff = b.side * (ROAD.halfWidth - 0.1);
         const halfW = 0.55 * env + 0.18;
         const sA = is;
         const sB = Math.min(islEnd, is + 4.4);
         const txA = roadSlope(sA), tzA = roadTangentZ(sA), invA = 1 / Math.hypot(txA, tzA), nxA = -tzA * invA, nzA = txA * invA;
         const txB = roadSlope(sB), tzB = roadTangentZ(sB), invB = 1 / Math.hypot(txB, tzB), nxB = -tzB * invB, nzB = txB * invB;
         if (ic < DASH_SLOTS) {
-          pushQuad(iPos, ic++, roadX(sA), roadZ(sA), nxA, nzA, halfW, roadX(sB), roadZ(sB), nxB, nzB, halfW, 0.024);
+          pushQuad(iPos, ic++, roadX(sA) + nxA * islOff, roadZ(sA) + nzA * islOff, nxA, nzA, halfW,
+            roadX(sB) + nxB * islOff, roadZ(sB) + nzB * islOff, nxB, nzB, halfW, 0.024);
         }
         if (curbCount < curbSlotMax && env > 0.35) {
           const sM = (sA + sB) * 0.5;
-          _dummy.position.set(roadX(sM), 0.11, roadZ(sM));
+          const txM = roadSlope(sM), tzM = roadTangentZ(sM), invM = 1 / Math.hypot(txM, tzM);
+          _dummy.position.set(roadX(sM) + (-tzM * invM) * islOff, 0.11, roadZ(sM) + (txM * invM) * islOff);
           _dummy.rotation.set(0, roadYaw(sM), 0);
           _dummy.scale.set(0.75 + env * 0.45, 1, 1);
           _dummy.updateMatrix();
@@ -506,22 +544,23 @@ export function createRoad(scene) {
         }
       }
 
-      // Explicit entrance & exit gore bollards + directional chevron arrows
+      // Explicit entrance & exit gore bollards + directional chevron arrows pointing onto gravel
       const entryS = start + b.len * 0.08;
       const exitS = end - b.len * 0.08;
       for (const [markS, isEntry] of [[entryS, true], [exitS, false]]) {
         if (markS < base - 20 || markS > windowEnd + 20) continue;
+        const txM = roadSlope(markS), tzM = roadTangentZ(markS), invM = 1 / Math.hypot(txM, tzM);
+        const islOff = b.side * (ROAD.halfWidth - 0.1);
         if (bollardCount < bollardMax) {
-          _dummy.position.set(roadX(markS), 0, roadZ(markS));
+          _dummy.position.set(roadX(markS) + (-tzM * invM) * islOff, 0, roadZ(markS) + (txM * invM) * islOff);
           _dummy.rotation.set(0, 0, 0);
           _dummy.scale.set(1, 1, 1);
           _dummy.updateMatrix();
           bollards.setMatrixAt(bollardCount++, _dummy.matrix);
         }
-        // Entrance arrows angle outward into shortcut & main; exit arrows angle inward to merge
-        const skew = isEntry ? b.side * 0.95 : -b.side * 0.95;
-        pushChevron(markS - 3.5, b.side * (isEntry ? 1.5 : 2.3), 0.95, 2.8, skew);
-        pushChevron(markS, b.side * (isEntry ? 2.1 : 1.7), 0.95, 2.8, skew);
+        const skew = isEntry ? b.side * 1.4 : -b.side * 1.4;
+        pushChevron(markS - 3.5, b.side * (isEntry ? 4.2 : 6.4), 0.95, 2.8, skew);
+        pushChevron(markS, b.side * (isEntry ? 5.6 : 4.8), 0.95, 2.8, skew);
       }
     }
     curbs.count = curbCount;
@@ -531,10 +570,12 @@ export function createRoad(scene) {
 
     choiceGeoL.setDrawRange(0, lc * 6);
     choiceGeoR.setDrawRange(0, rc * 6);
+    gravelGeo.setDrawRange(0, gc * 6);
     islandGeo.setDrawRange(0, ic * 6);
     arrowGeo.setDrawRange(0, ac * 6);
     choiceGeoL.attributes.position.needsUpdate = true;
     choiceGeoR.attributes.position.needsUpdate = true;
+    gravelGeo.attributes.position.needsUpdate = true;
     islandGeo.attributes.position.needsUpdate = true;
     arrowGeo.attributes.position.needsUpdate = true;
   }
@@ -544,6 +585,7 @@ export function createRoad(scene) {
     asphalt.material.color.setHex(dusk ? ROAD_COLORS.duskAsphalt : ROAD_COLORS.asphalt);
     asphalt.material.roughness = dusk ? 0.28 : 0.88;
     asphalt.material.metalness = dusk ? 0.35 : 0.04;
+    gravelMat.color.setHex(dusk ? 0x6b5f52 : 0xc9ae7e);
     edgeMaterial.color.setHex(dusk ? ROAD_COLORS.duskEdge : ROAD_COLORS.edge);
     dashes.material.color.setHex(dusk ? ROAD_COLORS.duskDash : ROAD_COLORS.dash);
   }

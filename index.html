@@ -15,9 +15,15 @@
     <canvas id="game" aria-label="3D racing game"></canvas>
 
     <div id="hud">
-      <div id="score" aria-live="polite" aria-label="Stars collected">
-        <span class="star-icon" aria-hidden="true">&#9733;</span>
-        <span id="count">0</span>
+      <div class="hud-left">
+        <div id="score" aria-live="polite" aria-label="Stars collected">
+          <span class="star-icon" aria-hidden="true">&#9733;</span>
+          <span id="count">0</span>
+        </div>
+        <div id="lap-badge" aria-live="polite" aria-label="Lap">
+          <svg class="flag-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="lap-num">1</span>
+        </div>
       </div>
       <div class="hud-actions">
         <button id="paint-btn" class="hud-btn" type="button" aria-label="Change car color" title="Color">
@@ -39,6 +45,18 @@
       </div>
       <div id="paint-picker" class="picker-tray hidden" aria-label="Car colors"></div>
       <div id="custom-picker" class="picker-tray hidden" aria-label="Car customization"></div>
+    </div>
+
+    <!-- Lap complete / Garage overlay (docked low so the 3D car stays clearly visible) -->
+    <div id="stage-menu" class="stage-menu hidden" role="dialog" aria-label="Next track">
+      <div class="stage-card">
+        <div id="garage-swatches" class="garage-row hidden" aria-label="Pick car color"></div>
+        <div id="garage-custom" class="garage-row hidden" aria-label="Pick car hat and horn"></div>
+        <button id="next-map-btn" class="next-map-btn" type="button" aria-label="Next map" title="Next map">
+          <span id="next-map-label">Next Map</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
     </div>
 
     <div id="start">

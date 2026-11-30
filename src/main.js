@@ -31,6 +31,12 @@ const hatBtn = document.getElementById('hat-btn');
 const hornBtn = document.getElementById('horn-btn');
 const paintPickerEl = document.getElementById('paint-picker');
 const customPickerEl = document.getElementById('custom-picker');
+const lapNumEl = document.getElementById('lap-num');
+const stageMenuEl = document.getElementById('stage-menu');
+const garageSwatchesEl = document.getElementById('garage-swatches');
+const garageCustomEl = document.getElementById('garage-custom');
+const nextMapBtn = document.getElementById('next-map-btn');
+const nextMapLabel = document.getElementById('next-map-label');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -68,6 +74,7 @@ const state = {
   totalLaps: 0,
   unlockPaint: false,
   unlockCustomize: false,
+  waitingNextMap: false,
 };
 
 /* ---------------- stars + sparkle streak ---------------- */
@@ -166,55 +173,90 @@ function updateHudLocks() {
   if (customLocked) customPickerEl?.classList.add('hidden');
 }
 
+function syncSwatchActive() {
+  paintPickerEl?.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
+  garageSwatchesEl?.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
+}
+
+function syncHatActive() {
+  customPickerEl?.querySelectorAll('.custom-chip').forEach((el, i) => {
+    if (i < CAR_HATS.length) el.classList.toggle('active', i === hatIndex);
+  });
+  garageCustomEl?.querySelectorAll('.custom-chip').forEach((el, i) => {
+    if (i < CAR_HATS.length) el.classList.toggle('active', i === hatIndex);
+  });
+}
+
+function populateSwatches(container, requireUnlock = true) {
+  if (!container) return;
+  container.innerHTML = '';
+  CAR_PAINTS.forEach((hex, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'swatch-btn' + (idx === paintIndex ? ' active' : '');
+    btn.style.background = '#' + hex.toString(16).padStart(6, '0');
+    btn.setAttribute('aria-label', `Color ${idx + 1}`);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (requireUnlock && !state.unlockPaint) return;
+      paintIndex = idx;
+      car.setPaint(CAR_PAINTS[paintIndex]);
+      audio.sparkle();
+      syncSwatchActive();
+    });
+    container.appendChild(btn);
+  });
+}
+
+function populateCustom(container, requireUnlock = true) {
+  if (!container) return;
+  container.innerHTML = '';
+  const hatIcons = {
+    none: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#171331" stroke-width="2.5"/><path d="M7 17L17 7" stroke="#171331" stroke-width="2.5"/></svg>',
+    star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8L6.7 19.5l1-6L3.4 9.3l6-.9z" fill="#ffd23f"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.6 12 20 12 20z" fill="#ff5fa2"/></svg>',
+    flower: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" fill="#ff8bd1"/><circle cx="17" cy="11" r="3" fill="#ff8bd1"/><circle cx="15" cy="16" r="3" fill="#ff8bd1"/><circle cx="9" cy="16" r="3" fill="#ff8bd1"/><circle cx="7" cy="11" r="3" fill="#ff8bd1"/><circle cx="12" cy="12" r="2.8" fill="#ffd23f"/></svg>',
+  };
+  CAR_HATS.forEach((h, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'custom-chip' + (idx === hatIndex ? ' active' : '');
+    btn.innerHTML = hatIcons[h] || '';
+    btn.setAttribute('aria-label', `Hat ${h}`);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (requireUnlock && !state.unlockCustomize) return;
+      hatIndex = idx;
+      car.setHat(CAR_HATS[hatIndex]);
+      audio.sparkle();
+      syncHatActive();
+    });
+    container.appendChild(btn);
+  });
+}
+
 function buildPickers() {
-  if (paintPickerEl) {
-    paintPickerEl.innerHTML = '';
-    CAR_PAINTS.forEach((hex, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'swatch-btn' + (idx === paintIndex ? ' active' : '');
-      btn.style.background = '#' + hex.toString(16).padStart(6, '0');
-      btn.setAttribute('aria-label', `Color ${idx + 1}`);
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!state.unlockPaint) return;
-        paintIndex = idx;
-        car.setPaint(CAR_PAINTS[paintIndex]);
-        audio.sparkle();
-        paintPickerEl.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
-      });
-      paintPickerEl.appendChild(btn);
-    });
-  }
-  if (customPickerEl) {
-    customPickerEl.innerHTML = '';
-    const hatIcons = {
-      none: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#171331" stroke-width="2.5"/><path d="M7 17L17 7" stroke="#171331" stroke-width="2.5"/></svg>',
-      star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8L6.7 19.5l1-6L3.4 9.3l6-.9z" fill="#ffd23f"/></svg>',
-      heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.6 12 20 12 20z" fill="#ff5fa2"/></svg>',
-      flower: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" fill="#ff8bd1"/><circle cx="17" cy="11" r="3" fill="#ff8bd1"/><circle cx="15" cy="16" r="3" fill="#ff8bd1"/><circle cx="9" cy="16" r="3" fill="#ff8bd1"/><circle cx="7" cy="11" r="3" fill="#ff8bd1"/><circle cx="12" cy="12" r="2.8" fill="#ffd23f"/></svg>',
-    };
-    CAR_HATS.forEach((h, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'custom-chip' + (idx === hatIndex ? ' active' : '');
-      btn.innerHTML = hatIcons[h] || '';
-      btn.setAttribute('aria-label', `Hat ${h}`);
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!state.unlockCustomize) return;
-        hatIndex = idx;
-        car.setHat(CAR_HATS[hatIndex]);
-        audio.sparkle();
-        customPickerEl.querySelectorAll('.custom-chip').forEach((el, i) => {
-          if (i < CAR_HATS.length) el.classList.toggle('active', i === hatIndex);
-        });
-      });
-      customPickerEl.appendChild(btn);
-    });
-  }
+  populateSwatches(paintPickerEl, true);
+  populateCustom(customPickerEl, true);
+  populateSwatches(garageSwatchesEl, false);
+  populateCustom(garageCustomEl, false);
 }
 buildPickers();
+
+function continueFromStageMenu() {
+  if (!state.waitingNextMap) return;
+  state.waitingNextMap = false;
+  stageMenuEl?.classList.add('hidden');
+  const autoMode = (Math.floor(state.totalLaps / 2) + initialModeOffset) % 2 === 0 ? 'day' : 'dusk';
+  applyMode(autoMode);
+  if (lapNumEl) lapNumEl.textContent = String(state.totalLaps + 1);
+  restartRace({ nextMap: true, keepPlaying: true });
+}
+
+nextMapBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  continueFromStageMenu();
+});
 
 if (restartBtn) {
   restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace({ nextMap: true, keepPlaying: true }); });
@@ -238,7 +280,11 @@ hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlo
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') input.setKey(event.key, true);
   if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') input.setKey(event.key, true);
-  if (event.code === 'Space' || event.key === 'Enter') { event.preventDefault(); startGame(); }
+  if (event.code === 'Space' || event.key === 'Enter') {
+    event.preventDefault();
+    if (state.waitingNextMap) continueFromStageMenu();
+    else startGame();
+  }
   if (event.key.startsWith('Arrow')) event.preventDefault();
 });
 window.addEventListener('keyup', (event) => {
@@ -292,6 +338,7 @@ function applyMap(seed) {
   world.setMap?.(map);
   stars.setMap?.(map);
   traffic.setMap?.(map);
+  audio.setSeed?.(state.mapSeed);
   return map;
 }
 
@@ -340,7 +387,10 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   lastFrame = performance.now();
 
   state.started = !!keepPlaying;
+  state.waitingNextMap = false;
   finishedShown = false;
+  if (!keepPlaying && lapNumEl) lapNumEl.textContent = '1';
+  stageMenuEl?.classList.add('hidden');
   document.body.classList.toggle('started', state.started);
   if (endEl) { endEl.classList.add('hidden'); endEl.classList.remove('shown'); }
   if (startEl) startEl.classList.toggle('hidden', state.started);
@@ -360,9 +410,9 @@ let curr = snapshot(sim);
 
   const stepper = createStepper((dt) => {
     prev = curr;
-    if (!state.started) {
-      // Do not start driving or advancing the race until Play is pressed
-      world.update(0, 0);
+    if (!state.started || state.waitingNextMap) {
+      // Do not advance driving until Play / Next Map is pressed
+      world.update(curr.s || 0, curr.time || 0);
       return;
     }
     sim = stepSim(sim, dt, { u: input.u(), keyTarget: input.keyTarget() });
@@ -458,9 +508,12 @@ function tick(now) {
   });
 
   const driveHalfNow = ROAD.driveHalf + Math.max(0, extraDriveHalfAt?.(presented.s) || 0);
-  if (Math.abs(presented.offset) > driveHalfNow * 0.86) {
-    world.hit?.(presented.s, presented.offset);
-    if (presented.time - (state._lastBoing || 0) > 0.45) { audio.boing(); state._lastBoing = presented.time; }
+  if (state.started && Math.abs(presented.offset) > ROAD.driveHalf * 0.72) {
+    const hitSomething = world.hit?.(presented.s, presented.offset);
+    if ((hitSomething || Math.abs(presented.offset) > driveHalfNow * 0.86) && presented.time - (state._lastBoing || 0) > 0.45) {
+      audio.boing();
+      state._lastBoing = presented.time;
+    }
   }
 
   // Sparkle Streak rainbow trail behind car
@@ -480,23 +533,25 @@ function tick(now) {
   if (state.started && race.phase === 'finished' && !finishedShown) {
     finishedShown = true;
     state.totalLaps = (Number.isFinite(state.totalLaps) ? state.totalLaps : 0) + 1;
-    const justUnlockedPaint = !state.unlockPaint && state.totalLaps >= 2;
-    const justUnlockedCustom = !state.unlockCustomize && state.totalLaps >= 4;
     if (state.totalLaps >= 2) state.unlockPaint = true;
     if (state.totalLaps >= 4) state.unlockCustomize = true;
-    const autoMode = (Math.floor(state.totalLaps / 2) + initialModeOffset) % 2 === 0 ? 'day' : 'dusk';
-    applyMode(autoMode);
     updateHudLocks();
-    if (justUnlockedPaint) {
-      customPickerEl?.classList.add('hidden');
-      paintPickerEl?.classList.remove('hidden');
-    } else if (justUnlockedCustom) {
-      paintPickerEl?.classList.add('hidden');
-      customPickerEl?.classList.remove('hidden');
-    }
     audio.cheer();
     confetti.burst(carPoint.x, 1, carPoint.z);
-    restartRace({ nextMap: true, keepPlaying: true });
+
+    // Pause on stage menu with car visible:
+    // After Lap 1 -> Next Map button
+    // After Lap 2 -> Garage (pick new color) -> Continue to Night
+    // After Lap 4 -> Garage (hat & customization) -> Continue to Day
+    state.waitingNextMap = true;
+    const showPaintGarage = state.totalLaps >= 2 && state.totalLaps % 2 === 0;
+    const showCustomGarage = state.totalLaps >= 4 && state.totalLaps % 2 === 0;
+    garageSwatchesEl?.classList.toggle('hidden', !showPaintGarage);
+    garageCustomEl?.classList.toggle('hidden', !showCustomGarage);
+    if (nextMapLabel) {
+      nextMapLabel.textContent = showPaintGarage ? 'Continue' : 'Next Map';
+    }
+    stageMenuEl?.classList.remove('hidden');
   }
   if (race.phase !== 'finished') finishedShown = false;
 

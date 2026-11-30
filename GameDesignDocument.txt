@@ -7,33 +7,34 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 ## World (Miami Day & Neon Rainy Night)
 - **Bright Miami Sunshine default / Neon Rainy Night (`dusk`)** that **auto-cycles every 2 completed laps** (and can be previewed from the start screen Sun/Moon icons).
 - **Road palette**: lighter asphalt in daytime; **wet-look reflective asphalt** (`roughness: 0.28, metalness: 0.35`) with electric cyan/magenta neon edges at night. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
-- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a deterministic periodic layout with sharper smooth chicanes/hairpins and **working shortcut branch zones** (`branchInfoAt`, `isOnShortcut`, `splitIslandAt`).
-  - Shortcut zones feature **explicit 3D raised split-island curbs, glowing gore bollards, color-coded cyan/orange lane strips, and crisp chevron arrow decals** at entrances, along the shortcut, and at exits.
-  - Taking the shortcut lane (`isOnShortcut`) grants a **1.45x speed boost**, while the center split island smoothly guides the car into either the shortcut or main lane.
-- **Scenery & Destructibles**: vibrant Miami sky gradients, golden sun / moonlit stars, pastel Art Deco houses, trees, neon streetlamps, hot-air balloons, clouds, and **3D streaking rain** (`createRain`) during night mode. Individual roadside **crash barriers and props** shatter into tumbling **3D debris** (`DEBRIS_POOL = 48`) when brushed at the road edge (`world.hit`), keeping visual momentum flowing smoothly with zero speed penalty.
+- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a strongly distinct deterministic periodic layout (`ringX` 95..190 with ±1 direction, `ringZ` 80..175, `chicaneX`/`chicaneZ` 28..76, 3rd/4th harmonics) with sharp hairpins, chicanes, and **separate real gravel shortcut paths** (`gravelGeo`, `branchInfoAt`, `shortcutCenterAt`, `isOnShortcut`, `splitIslandAt`).
+  - At each shortcut branch, a **separate 5.4m-wide sandy gravel road** diverges off the asphalt edge (`amp` 7.5..10m out) with **3D raised split-island curbs, glowing gore bollards, cyan/orange lane markers, and crisp chevron arrow decals** at entrance and exit.
+  - Leaving the main asphalt onto the gravel shortcut (`isOnShortcut`) grants a **1.45x speed boost**, while the split island guides the car cleanly onto either path.
+- **Scenery & Destructibles**: vibrant Miami sky gradients, golden sun / moonlit stars, pastel Art Deco houses, trees, neon streetlamps, hot-air balloons, clouds, and **3D streaking rain** (`createRain`) during night mode. Individual **roadside crash barriers and edge trees** sit along the drivable shoulder (`driveHalf - 0.15` .. `driveHalf + 0.35`) and **shatter/disappear on impact** (`brokenKeys`), spawning **10 tumbling 3D debris chunks** (`DEBRIS_POOL = 64`) with zero speed penalty.
 - **Friendly helpers**: silent cute roadside mascots cheer/wave with animation when the car passes; no dialogue, no text.
 
 ## Player car
 - Original procedural **Miami coupe** built with `model-procedural-3d-cars` hard points (metres, +Y up, +Z nose): length 4.4, width 2.3, wheelbase 2.62, track 1.96, tire radius 0.5, tire width 0.36; reuse `CAR` + wheel anchors; fender arch flares, A-pillars, brake rotors, recessed lamps, ground shadow, cyan underglow, **night headlight beam cones**, and **animated raindrops** on the car body during night rain.
-- **Progressive Unlockable Customization**:
-  - After **2 laps**, the **car color picker** (`#paint-btn` + `#paint-picker` swatch tray) unlocks and pops open so the player can pick a new car color.
-  - After **4 laps** (2 more laps), **hat & horn customization** (`#hat-btn`, `#horn-btn`, `#custom-picker` tray) unlocks and pops open.
+- **Lap-gated Menus & Garage (Car Visible)**:
+  - **After Lap 1**: Pauses on `#stage-menu` (docked low so the 3D car stays visible) with a **Next Map** button to launch Lap 2 on a new procedural track.
+  - **After Lap 2**: Opens the **Garage** (`#garage-swatches` in `#stage-menu`) with the player car visible so they can pick a new car color, then press **Continue** to advance to **Night mode (`dusk`)** on the next procedural track.
+  - **After Lap 4**: Opens the **Garage** with color swatches plus hat/horn customization (`#garage-custom`), then continues back to Day mode, etc.
 - **Steering:** one damped steering value `steer` clamp ±0.42; `u=clamp(pointer+keys,-1,1)`; targetOffset=u·driveHalf; offset damp; lateral-velocity steering; body roll `-steer·0.22`; front-wheel angle `steer·1.05`; same presented pose for car + camera.
-- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge bump.
+- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge/barrier hit.
 - Wheel spin from simulated distance; render-only update.
 
-## Traffic (ghosted, evasive)
+## Traffic (ghosted, evasive, variable speed)
 - Pooled **`TRAFFIC_POOL=8`** procedural cartoon cars, shared `CAR` + wheel anchors, reduced detail, deterministic `hash`.
 - **Oncoming** cars (`TRAFFIC_ONCOMING=4`): opposite lane, `yaw=roadYaw+π`, `s` decreasing (`ONCOMING_SPEED=9`), gently evading if the player enters their lane.
-- **From-behind** cars (`TRAFFIC_FROM_BEHIND=4`): forward lane, `BEHIND_SPEED=34` (faster than `SPEED_BASE=24`) so they actively catch up from behind, recycle behind the player when far ahead, and **auto-evade the player's lane** when approaching or passing.
+- **Forward / from-behind** cars (`TRAFFIC_FROM_BEHIND=4`): forward lane with **deterministic variable speeds per car** (some slower `17..21.5` m/s spawned ahead so the player can catch up to them, some faster `28..33.5` m/s spawned behind so they catch up and overtake), and all **auto-evade the player's lane** when approaching or passing.
 - **Ghosted: no collisions**, no player mutation, no score/speed effect; glides past with a **soft whoosh + tiny sparkle**; **fade in on spawn**; `reset()`.
 
 ## Collectibles (Sparkle Streak)
 - **COUNT=14**, **SPACING=52**, **FIRST=80**, **COLLECT_RADIUS=4.0**; gentle arcs across sharp curves; adapted to `CIRCUIT_LENGTH`; deterministic placement; gentle magnetism; clamp inside road; `reset()`.
 - Bright star + glow; **bright sparkle burst + short pleasant chime**; **Sparkle Streak:** collecting in a row makes each burst bigger + a slow-fading rainbow trail; **no penalty, no lost stars**; bounded burst pool; no `Math.random`.
 
-## Audio (rock-themed soundtrack + soft SFX)
-- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedural rock-themed soundtrack** (driving bassline, power-chord fifths, kick/snare pulse) that plays while driving.
+## Audio (procedural rock soundtrack + soft SFX)
+- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedurally generated 16-step Rock Soundtrack** (`generateRockPattern(mapSeed)` using `hash`: driving bassline, power-chord fifths, kick & snare pulse at audible gain).
 - Happy chime; gentle whoosh/sparkle; horn options (toot/boing/bell); soft boing on edge/barrier hit; **happy-finish cheer**; **easy mute**; safe when no AudioContext; pause on tab hide.
 
 ## Camera (readable, calm)
@@ -41,16 +42,14 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 
 ## Race & Seamless Procedural Map Progression
 - The game **does not start** (`stepSim`, `stars`, `traffic`, `race` stay parked at `s = 0`) until the Play button (`#go`, Space, or Enter) is pressed.
-- **`TARGET_LAPS=1`** completes a map after 1 lap (`RACE_SECONDS=40` safety cap).
-- **Win condition**: completing a lap triggers cheer + confetti and **seamlessly transitions to a new procedurally generated map** (`mapSeed + 1`, `keepPlaying: true`), keeping the car driving and preserving cumulative stars and `totalLaps` (without stopping on a retry screen).
-- Every **2 completed laps**, day/night mode flips automatically (`day` ↔ `dusk`), and unlocks trigger at Lap 2 (car color) and Lap 4 (hats & horns).
+- **`TARGET_LAPS=1`** completes each track after 1 lap (`RACE_SECONDS=40` safety cap), opening `#stage-menu` (Next Map after odd laps, Garage after even laps) and advancing to `mapSeed + 1` while preserving cumulative stars and `totalLaps`.
 
 ## Architecture
-- **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`**, **`MAX_SUBSTEPS=4`**, render interpolation `alpha` prev→curr; simulation decoupled from render cadence.
+- **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`** clamp `[0,MAX_DT]`, **`MAX_SUBSTEPS=4`**, render interpolation `alpha` prev→curr; simulation decoupled from render cadence.
 - Deterministic chunk-quantized pooling (`road`, `world`, `stars`, `traffic`); bounded pools; **no `Math.random`** in road/scenery/traffic/audio/stars/car/race.
 - Pure modules: `sim`, `camera`, `input`, `road`, `world`, `stars`, `traffic`, `race`, `audio`, `rand`, `glow`, `car`, `fx`; `node:test`; `npm test` + `npm run build`.
 - **`window.__NFM`** preserved + extended.
 
 ## UI (slick Miami icons, no reading)
 - Glassmorphic Miami start card with Sun/Moon mode icons and big Play `#go` button.
-- HUD with star counter `#count`, progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), and `#mute`; `#restart` / `#end` preserved for DOM compatibility; custom cursor hidden on leave; `touch-action:none`.
+- HUD with star counter `#count`, **lap counter `#lap-badge` / `#lap-num`**, progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), docked `#stage-menu` (Next Map / Garage), and `#mute`; `#restart` / `#end` preserved for DOM compatibility; custom cursor hidden on leave; `touch-action:none`.
