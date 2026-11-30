@@ -43,3 +43,20 @@ The game leans heavily into a vibrant Miami motif, featuring bright sunshine dur
 [User Request]:
 the procedural map does not feel really implemented, the path the car takes is the same, it should differ the curves, the shortcuts should be a separate real gravel path the car takes as it leaves the track to take a shorter path to continue on the track, add lap counter on the hud, after 1 lap pass, show menu where we see our car, then the user presses the button next map, then lap 2 as a new proceduraly created track begins, after lap 2 is done (the second track) the garage menu opens the player car is visible they can pick a new color, then continue to night etc. the BEHIND_SPEED should be random or variable for each car so the player can actually reach them and catch up to them
 i did not see any Roadside Barriers or debris, all i see is trees and houses that are not destroyed properly when the car moves trough them, the Rock Soundtrack should also be proceduraly generated, also i did not hear it
+
+---
+[User Request]:
+the gravel shortcut roadbed appears outside of the main road which causes the game to keep my car in the lane and i am unable to go to the gravel path, 
+make the particles a bit less when destroying the objects at the side of the road,
+make sure no houses or trees apear on the track,
+Garage should be full screen, with a new view where the user car rotates slowly and they can pick a new color.
+End of lap 1 Next map should be a new view where  the user car rotates slowly and they can select the button to continue to next track or exit the game
+Make sure the cars cannot be spawned insde one another and they do not collide with the user car.
+The proceduraly generated map track should not contain path that is too tight and the camera has to make a 360 turn in order to accomodate this.
+The proceduraly generated music should change on each new lap
+
+---
+[User Request]:
+is the first lap level always the same? it should be procedural as well.
+make the car collision avoidance more smooth as currently if there are cars i both lanes the incoming car goes crazy trying to avoid both cars.
+make the traffic a bit less

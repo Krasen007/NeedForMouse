@@ -185,6 +185,27 @@ function makeScenery(scene, getSeed = () => 1) {
   let debrisCursor = 0;
   const brokenKeys = new Set();
   const destructibles = [];
+  const trackSamples = [];
+
+  function rebuildTrackSamples() {
+    trackSamples.length = 0;
+    const pt = new THREE.Vector3();
+    for (let i = 0; i < 64; i++) {
+      roadPoint((i / 64) * CIRCUIT_LENGTH, 0, pt);
+      trackSamples.push(pt.x, pt.z);
+    }
+  }
+
+  function isTooCloseToTrack(px, pz, minDist = ROAD.halfWidth + 4.5) {
+    if (trackSamples.length === 0) rebuildTrackSamples();
+    const minSq = minDist * minDist;
+    for (let i = 0; i < trackSamples.length; i += 2) {
+      const dx = px - trackSamples[i];
+      const dz = pz - trackSamples[i + 1];
+      if (dx * dx + dz * dz < minSq) return true;
+    }
+    return false;
+  }
 
   const trunks = instanced(trunkGeometry, trunkMaterial, TREE_POOL);
   const pinesA = instanced(pineGeometryA, foliageMaterial, TREE_POOL);
@@ -284,20 +305,20 @@ function makeScenery(scene, getSeed = () => 1) {
   function spawnDebrisBurst(sAt, latAt, palette) {
     roadPoint(sAt, latAt, hitPt);
     const side = latAt >= 0 ? 1 : -1;
-    for (let j = 0; j < 10; j++) {
+    for (let j = 0; j < 4; j++) {
       const idx = debrisCursor++ % DEBRIS_POOL;
       const d = debrisState[idx];
       const h1 = hash(sAt * 0.7 + j * 13);
       const h2 = hash(sAt * 1.1 + j * 19);
-      d.x = hitPt.x + (h1 - 0.5) * 1.1;
-      d.y = 0.45 + h2 * 0.7;
-      d.z = hitPt.z + (h2 - 0.5) * 1.1;
-      d.vx = side * (3.5 + h1 * 6.5) + (h2 - 0.5) * 5;
-      d.vy = 5.5 + h2 * 6.5;
-      d.vz = (h1 - 0.5) * 7;
+      d.x = hitPt.x + (h1 - 0.5) * 0.7;
+      d.y = 0.35 + h2 * 0.45;
+      d.z = hitPt.z + (h2 - 0.5) * 0.7;
+      d.vx = side * (2.8 + h1 * 4.5) + (h2 - 0.5) * 3.5;
+      d.vy = 4.0 + h2 * 4.2;
+      d.vz = (h1 - 0.5) * 4.5;
       d.rx = h1 * Math.PI;
       d.ry = h2 * Math.PI;
-      d.life = 1.25;
+      d.life = 0.85;
       color.set(palette[(j + Math.floor(h1 * palette.length)) % palette.length]);
       debris.setColorAt(idx, color);
     }
@@ -404,41 +425,47 @@ function makeScenery(scene, getSeed = () => 1) {
 
         if (hash(seed + 2) < 0.11) {
           if (houses.count >= HOUSE_POOL) continue;
-          const lateral = side * (19 + hash(seed + 3) * 12);
+          const lateral = side * (21 + hash(seed + 3) * 12);
           roadPoint(sProp, lateral, point);
-          placeHouse(
-            point.x,
-            point.z,
-            hash(seed + 4) * Math.PI * 2,
-            4.4 + hash(seed + 5) * 2.4,
-            4 + hash(seed + 6) * 2.2,
-            2.6 + hash(seed + 7) * 1.4,
-          );
+          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 6.5)) {
+            placeHouse(
+              point.x,
+              point.z,
+              hash(seed + 4) * Math.PI * 2,
+              4.4 + hash(seed + 5) * 2.4,
+              4 + hash(seed + 6) * 2.2,
+              2.6 + hash(seed + 7) * 1.4,
+            );
+          }
         } else if (trunks.count < TREE_POOL) {
-          const lateral = side * (15 + hash(seed + 8) * 20);
+          const lateral = side * (16 + hash(seed + 8) * 20);
           roadPoint(sProp, lateral, point);
-          const nearBump = Math.abs(sProp - bumpS) < 6 && Math.sign(lateral) === Math.sign(bumpLateral || lateral);
-          const squash = nearBump ? 1 - wobble * 0.12 : 1;
-          placeTree(
-            point.x,
-            point.z,
-            hash(seed + 9) * Math.PI * 2,
-            0.8 + hash(seed + 10) * 0.8,
-            0.85 + hash(seed + 11) * 0.4 + (squash - 1) * 0.3,
-          );
+          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.8)) {
+            const nearBump = Math.abs(sProp - bumpS) < 6 && Math.sign(lateral) === Math.sign(bumpLateral || lateral);
+            const squash = nearBump ? 1 - wobble * 0.12 : 1;
+            placeTree(
+              point.x,
+              point.z,
+              hash(seed + 9) * Math.PI * 2,
+              0.8 + hash(seed + 10) * 0.8,
+              0.85 + hash(seed + 11) * 0.4 + (squash - 1) * 0.3,
+            );
+          }
         }
 
         if (hash(seed + 12) < 0.55 && trunks.count < TREE_POOL) {
           const s2 = k * CHUNK + hash(seed + 13) * CHUNK;
           const lateral = side * (26 + hash(seed + 14) * 22);
           roadPoint(s2, lateral, point);
-          placeTree(
-            point.x,
-            point.z,
-            hash(seed + 15) * Math.PI * 2,
-            0.65 + hash(seed + 16) * 0.6,
-            0.9 + hash(seed + 17) * 0.3,
-          );
+          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.8)) {
+            placeTree(
+              point.x,
+              point.z,
+              hash(seed + 15) * Math.PI * 2,
+              0.65 + hash(seed + 16) * 0.6,
+              0.9 + hash(seed + 17) * 0.3,
+            );
+          }
         }
       }
 
@@ -473,18 +500,6 @@ function makeScenery(scene, getSeed = () => 1) {
         }
       }
 
-      if (trunks.count < TREE_POOL && hash(k + 73) < 0.4) {
-        const side = hash(k + 77) > 0.5 ? 1 : -1;
-        const sT = k * CHUNK + 20;
-        const latT = side * (ROAD.driveHalf + 0.35);
-        const keyT = `t:${k}:${side}`;
-        if (!brokenKeys.has(keyT)) {
-          roadPoint(sT, latT, point);
-          placeTree(point.x, point.z, hash(k + 79) * Math.PI * 2, 0.72, 0.88);
-          destructibles.push({ key: keyT, s: sT, lateral: latT, palette: [0x8a5a34, 0x3ba858, 0x62d478] });
-        }
-      }
-
       if (props.count < PROP_POOL && hash(k + 91) < 0.45) {
         for (const side of [-1, 1]) {
           if (props.count >= PROP_POOL) break;
@@ -515,6 +530,7 @@ function makeScenery(scene, getSeed = () => 1) {
     bumpS = -9999;
     brokenKeys.clear();
     destructibles.length = 0;
+    rebuildTrackSamples();
     for (const d of debrisState) { d.life = 0; d.y = -999; }
     update(0, 0);
   }

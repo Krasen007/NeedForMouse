@@ -6,7 +6,7 @@
  * `alpha`. Raw frame deltas are clamped to `[0, MAX_DT]` and at most
  * `MAX_SUBSTEPS` substeps run per frame to avoid spiral-of-death.
  */
-import { ROAD, extraDriveHalfAt, isOnShortcut, splitIslandAt } from './road.js';
+import { ROAD, extraDriveHalfAt, branchInfoAt, isOnShortcut, splitIslandAt } from './road.js';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_DT = 0.05;
@@ -68,16 +68,19 @@ export function stepSim(state, dt, input = {}) {
   const keyTarget = clamp(finiteOr(input.keyTarget, 0), -1, 1);
   const keySteer = finiteOr(state.keySteer, 0) + (keyTarget - finiteOr(state.keySteer, 0)) * (1 - Math.exp(-safeDt * KEYSTEER_DAMP));
 
-  const extra = typeof extraDriveHalfAt === 'function' ? (Number(extraDriveHalfAt(finiteOr(state.s, 0))) || 0) : 0;
+  const sNow = finiteOr(state.s, 0);
+  const b = typeof branchInfoAt === 'function' ? branchInfoAt(sNow) : null;
+  const extra = typeof extraDriveHalfAt === 'function' ? (Number(extraDriveHalfAt(sNow)) || 0) : 0;
   const driveHalf = ROAD.driveHalf + Math.max(0, extra);
   const pointerU = clamp(finiteOr(input.u, 0), -1, 1);
   const u = clamp(pointerU + keySteer, -1, 1);
   const rawTarget = u * driveHalf;
+  const onBranchSide = !!(b && b.env > 0.08 && Math.sign(rawTarget) === b.side);
 
   let targetOffset = rawTarget;
   const edge = EDGE_CUSHION_START * driveHalf;
   const a = Math.abs(rawTarget);
-  if (a > edge) {
+  if (a > edge && !onBranchSide) {
     const t = (a - edge) / (driveHalf - edge);
     targetOffset = Math.sign(rawTarget) * (edge + (driveHalf - edge) * (1 - t));
   }
@@ -85,7 +88,8 @@ export function stepSim(state, dt, input = {}) {
   let offset = prevOffset + (targetOffset - prevOffset) * (1 - Math.exp(-safeDt * OFFSET_DAMP));
 
   const oa = Math.abs(offset);
-  if (oa > edge) {
+  const offsetOnBranchSide = !!(b && b.env > 0.08 && Math.sign(offset) === b.side);
+  if (oa > edge && !offsetOnBranchSide) {
     const over = (oa - edge) / (driveHalf - edge);
     const restore = over * EDGE_CUSHION_RATE * safeDt;
     offset -= Math.sign(offset) * restore;
@@ -93,11 +97,11 @@ export function stepSim(state, dt, input = {}) {
 
   offset = clamp(offset, -driveHalf, driveHalf);
 
-  const island = typeof splitIslandAt === 'function' ? splitIslandAt(finiteOr(state.s, 0)) : null;
-  if (island && Math.abs(offset - island.center) < island.halfWidth + 0.45) {
+  const island = typeof splitIslandAt === 'function' ? splitIslandAt(sNow) : null;
+  if (island && island.env > 0.45 && Math.abs(offset - island.center) < 0.35) {
     const side = offset >= island.center ? 1 : -1;
-    const targetLane = island.center + side * (island.halfWidth + 0.55);
-    offset += (targetLane - offset) * (1 - Math.exp(-safeDt * 10));
+    const targetLane = island.center + side * 0.6;
+    offset += (targetLane - offset) * (1 - Math.exp(-safeDt * 6));
   }
 
   const lateralVelocity = safeDt > 0 ? (offset - prevOffset) / safeDt : 0;

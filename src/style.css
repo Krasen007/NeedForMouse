@@ -235,23 +235,68 @@ body.dusk .picker-tray {
 }
 .custom-chip svg { width: 22px; height: 22px; }
 
-/* ---------- Stage / Garage Menu (docked low so car stays visible) ---------- */
+/* ---------- Full-screen Showcase / Garage Menu ---------- */
 
 .stage-menu {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: max(28px, env(safe-area-inset-bottom));
-  pointer-events: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(26px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 48%, transparent 24%, rgba(16, 12, 34, 0.42) 85%);
+  pointer-events: auto;
   z-index: 12;
-  transition: opacity 0.25s ease, visibility 0.25s;
+  transition: opacity 0.28s ease, visibility 0.28s;
+}
+.stage-menu.garage-mode {
+  background: radial-gradient(circle at 50% 48%, rgba(0, 229, 255, 0.08) 18%, rgba(22, 12, 48, 0.62) 85%);
 }
 .stage-menu.hidden {
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
 }
+.stage-title {
+  padding: 10px 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 3px solid rgba(23, 19, 49, 0.18);
+  color: #171331;
+  font-size: clamp(22px, 3vw, 32px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 10px 28px rgba(10, 6, 30, 0.22), 0 0 24px rgba(0, 229, 255, 0.3);
+}
+body.dusk .stage-title {
+  background: rgba(24, 18, 52, 0.88);
+  border-color: rgba(0, 229, 255, 0.55);
+  color: #fff6e6;
+}
+.stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.exit-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 22px;
+  border-radius: 999px;
+  border: 3px solid rgba(23, 19, 49, 0.25);
+  background: rgba(255, 255, 255, 0.9);
+  color: #171331;
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.exit-btn:hover { transform: scale(1.05); }
+.exit-btn:active { transform: scale(0.95); }
+.exit-btn svg { width: 22px; height: 22px; }
 .stage-card {
   pointer-events: auto;
   display: flex;

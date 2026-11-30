@@ -22,15 +22,15 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 export function makeMapConfig(seed = 1) {
   const s = Number.isFinite(seed) ? seed : 1;
   const dir = hash(s + 15) > 0.5 ? 1 : -1;
-  const ringX = (95 + hash(s + 11) * 95) * dir;
-  const ringZ = 80 + hash(s + 13) * 95;
-  const chicaneX = 32 + hash(s + 17) * 44;
-  const chicaneZ = 28 + hash(s + 19) * 44;
+  const ringX = (145 + hash(s + 11) * 55) * dir;
+  const ringZ = 120 + hash(s + 13) * 55;
+  const chicaneX = 18 + hash(s + 17) * 18;
+  const chicaneZ = 16 + hash(s + 19) * 18;
   const phaseA = hash(s + 23) * TAU;
   const phaseB = hash(s + 29) * TAU;
   const phaseC = hash(s + 31) * TAU;
-  const h3x = 0.35 + hash(s + 37) * 0.65;
-  const h3z = 0.35 + hash(s + 41) * 0.65;
+  const h3x = 0.2 + hash(s + 37) * 0.25;
+  const h3z = 0.2 + hash(s + 41) * 0.25;
   const branchA = 0.16 + hash(s + 43) * 0.1;
   const branchB = 0.5 + hash(s + 47) * 0.1;
   const branchC = 0.78 + hash(s + 53) * 0.08;
@@ -45,7 +45,7 @@ export function makeMapConfig(seed = 1) {
       const center = wrapS(t * CIRCUIT_LENGTH, CIRCUIT_LENGTH);
       const len = 84 + hash(s + 61 + i) * 28;
       const side = hash(s + 71 + i) > 0.5 ? 1 : -1;
-      const amp = 7.5 + hash(s + 79 + i) * 2.5;
+      const amp = 2.4;
       return { center, len, side, amp };
     }),
   };
@@ -127,7 +127,7 @@ function baseX(s, map = activeMap) {
     map.ringX * Math.sin(a) +
     map.chicaneX * Math.sin(2 * a + map.phaseA) +
     map.h3x * map.chicaneX * Math.sin(3 * a - map.phaseB) +
-    0.22 * map.chicaneX * Math.sin(4 * a + map.phaseC)
+    0.12 * map.chicaneX * Math.sin(4 * a + map.phaseC)
   );
 }
 
@@ -137,7 +137,7 @@ function baseZ(s, map = activeMap) {
     -map.ringZ * Math.cos(a) +
     map.chicaneZ * Math.cos(2 * a + map.phaseA) +
     map.h3z * map.chicaneZ * Math.cos(3 * a - map.phaseC) +
-    0.22 * map.chicaneZ * Math.sin(4 * a - map.phaseB)
+    0.12 * map.chicaneZ * Math.sin(4 * a - map.phaseB)
   );
 }
 
@@ -147,7 +147,7 @@ function baseSlopeX(s, map = activeMap) {
     map.ringX * map.w * Math.cos(a) +
     2 * map.chicaneX * map.w * Math.cos(2 * a + map.phaseA) +
     3 * map.h3x * map.chicaneX * map.w * Math.cos(3 * a - map.phaseB) +
-    0.88 * map.chicaneX * map.w * Math.cos(4 * a + map.phaseC)
+    0.48 * map.chicaneX * map.w * Math.cos(4 * a + map.phaseC)
   );
 }
 
@@ -157,7 +157,7 @@ function baseSlopeZ(s, map = activeMap) {
     map.ringZ * map.w * Math.sin(a) +
     -2 * map.chicaneZ * map.w * Math.sin(2 * a + map.phaseA) +
     -3 * map.h3z * map.chicaneZ * map.w * Math.sin(3 * a - map.phaseC) +
-    0.88 * map.chicaneZ * map.w * Math.cos(4 * a - map.phaseB)
+    0.48 * map.chicaneZ * map.w * Math.cos(4 * a - map.phaseB)
   );
 }
 

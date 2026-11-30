@@ -137,6 +137,7 @@ export function createAudio() {
   function setSeed(seed) {
     riffSeed = Number.isFinite(seed) ? seed : 1;
     rockPattern = generateRockPattern(riffSeed);
+    beatStep = 0;
   }
 
   function update(speed) {

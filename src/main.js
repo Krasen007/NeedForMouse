@@ -33,10 +33,12 @@ const paintPickerEl = document.getElementById('paint-picker');
 const customPickerEl = document.getElementById('custom-picker');
 const lapNumEl = document.getElementById('lap-num');
 const stageMenuEl = document.getElementById('stage-menu');
+const stageTitleEl = document.getElementById('stage-title');
 const garageSwatchesEl = document.getElementById('garage-swatches');
 const garageCustomEl = document.getElementById('garage-custom');
 const nextMapBtn = document.getElementById('next-map-btn');
 const nextMapLabel = document.getElementById('next-map-label');
+const exitBtn = document.getElementById('exit-btn');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -243,19 +245,32 @@ function buildPickers() {
 }
 buildPickers();
 
+let showcaseAngle = 0;
+
 function continueFromStageMenu() {
   if (!state.waitingNextMap) return;
   state.waitingNextMap = false;
   stageMenuEl?.classList.add('hidden');
+  stageMenuEl?.classList.remove('garage-mode');
   const autoMode = (Math.floor(state.totalLaps / 2) + initialModeOffset) % 2 === 0 ? 'day' : 'dusk';
   applyMode(autoMode);
   if (lapNumEl) lapNumEl.textContent = String(state.totalLaps + 1);
   restartRace({ nextMap: true, keepPlaying: true });
+  audio.setSeed?.(state.mapSeed + state.totalLaps * 7);
 }
 
 nextMapBtn?.addEventListener('click', (e) => {
   e.stopPropagation();
   continueFromStageMenu();
+});
+
+exitBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  state.waitingNextMap = false;
+  stageMenuEl?.classList.add('hidden');
+  stageMenuEl?.classList.remove('garage-mode');
+  state.totalLaps = 0;
+  restartRace({ nextMap: false, keepPlaying: false });
 });
 
 if (restartBtn) {
@@ -492,38 +507,66 @@ function tick(now) {
   roadPoint(presented.s, presented.offset, carPoint);
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
   const curveDrift = clamp((roadYaw(presented.s + 4) - roadYaw(presented.s)) * 0.35, -0.18, 0.18);
-  car.update({
-    x: carPoint.x,
-    z: carPoint.z,
-    yaw: roadYaw(presented.s) + presented.steer * 0.65 + curveDrift * 0.5,
-    steer: clamp(presented.steer + curveDrift, -0.42, 0.42),
-    speed: presented.speed,
-    dt: renderDt,
-    renderDt,
-    time: presented.time,
-    lateralVelocity,
-    distance: presented.distance,
-    spinDistance: presented.distance,
-    sparkleBoost: Math.min(combo * 0.03, 0.2) + Math.abs(curveDrift) * 0.15,
-  });
+  if (state.waitingNextMap) {
+    showcaseAngle += renderDt * 0.55;
+    car.update({
+      x: carPoint.x,
+      z: carPoint.z,
+      yaw: roadYaw(presented.s) + showcaseAngle,
+      steer: 0,
+      speed: 0,
+      dt: 0,
+      renderDt,
+      time: presented.time,
+      lateralVelocity: 0,
+      distance: presented.distance,
+      spinDistance: presented.distance,
+      sparkleBoost: 0,
+    });
+    const baseYaw = roadYaw(presented.s);
+    const camAngle = baseYaw + 0.45;
+    camera.position.set(
+      carPoint.x - Math.sin(camAngle) * 5.8,
+      2.15,
+      carPoint.z - Math.cos(camAngle) * 5.8,
+    );
+    camera.lookAt(carPoint.x, 0.95, carPoint.z);
+    camera.fov = FOV;
+    camera.updateProjectionMatrix();
+  } else {
+    car.update({
+      x: carPoint.x,
+      z: carPoint.z,
+      yaw: roadYaw(presented.s) + presented.steer * 0.65 + curveDrift * 0.5,
+      steer: clamp(presented.steer + curveDrift, -0.42, 0.42),
+      speed: presented.speed,
+      dt: renderDt,
+      renderDt,
+      time: presented.time,
+      lateralVelocity,
+      distance: presented.distance,
+      spinDistance: presented.distance,
+      sparkleBoost: Math.min(combo * 0.03, 0.2) + Math.abs(curveDrift) * 0.15,
+    });
 
-  const driveHalfNow = ROAD.driveHalf + Math.max(0, extraDriveHalfAt?.(presented.s) || 0);
-  if (state.started && Math.abs(presented.offset) > ROAD.driveHalf * 0.72) {
-    const hitSomething = world.hit?.(presented.s, presented.offset);
-    if ((hitSomething || Math.abs(presented.offset) > driveHalfNow * 0.86) && presented.time - (state._lastBoing || 0) > 0.45) {
-      audio.boing();
-      state._lastBoing = presented.time;
+    const driveHalfNow = ROAD.driveHalf + Math.max(0, extraDriveHalfAt?.(presented.s) || 0);
+    if (state.started && Math.abs(presented.offset) > ROAD.driveHalf * 0.72) {
+      const hitSomething = world.hit?.(presented.s, presented.offset);
+      if ((hitSomething || Math.abs(presented.offset) > driveHalfNow * 0.86) && presented.time - (state._lastBoing || 0) > 0.45) {
+        audio.boing();
+        state._lastBoing = presented.time;
+      }
     }
+
+    // Sparkle Streak rainbow trail behind car
+    roadPoint(presented.s - CAR.length * 0.6, presented.offset, behindPoint);
+    sparkleTrail.setIntensity(combo > 0 ? clamp(combo * 0.12, 0, 1) : 0.12);
+    sparkleTrail.push(behindPoint.x, 0.3, behindPoint.z, renderDt);
+
+    updateCameraRig(camRig, presented, renderDt, { snap: cameraSnap });
+    cameraSnap = false;
+    applyCamera(camera, camRig, { speed: presented.speed, baseFov: FOV });
   }
-
-  // Sparkle Streak rainbow trail behind car
-  roadPoint(presented.s - CAR.length * 0.6, presented.offset, behindPoint);
-  sparkleTrail.setIntensity(combo > 0 ? clamp(combo * 0.12, 0, 1) : 0.12);
-  sparkleTrail.push(behindPoint.x, 0.3, behindPoint.z, renderDt);
-
-  updateCameraRig(camRig, presented, renderDt, { snap: cameraSnap });
-  cameraSnap = false;
-  applyCamera(camera, camRig, { speed: presented.speed, baseFov: FOV });
 
   speedLines.update(renderDt, presented.speed, camera);
   rain.update(renderDt, camera);
@@ -544,8 +587,11 @@ function tick(now) {
     // After Lap 2 -> Garage (pick new color) -> Continue to Night
     // After Lap 4 -> Garage (hat & customization) -> Continue to Day
     state.waitingNextMap = true;
+    showcaseAngle = 0;
     const showPaintGarage = state.totalLaps >= 2 && state.totalLaps % 2 === 0;
     const showCustomGarage = state.totalLaps >= 4 && state.totalLaps % 2 === 0;
+    stageMenuEl?.classList.toggle('garage-mode', showPaintGarage);
+    if (stageTitleEl) stageTitleEl.textContent = showPaintGarage ? 'Garage' : 'Next Map';
     garageSwatchesEl?.classList.toggle('hidden', !showPaintGarage);
     garageCustomEl?.classList.toggle('hidden', !showCustomGarage);
     if (nextMapLabel) {

@@ -7,18 +7,18 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 ## World (Miami Day & Neon Rainy Night)
 - **Bright Miami Sunshine default / Neon Rainy Night (`dusk`)** that **auto-cycles every 2 completed laps** (and can be previewed from the start screen Sun/Moon icons).
 - **Road palette**: lighter asphalt in daytime; **wet-look reflective asphalt** (`roughness: 0.28, metalness: 0.35`) with electric cyan/magenta neon edges at night. Road halfWidth 8; **driveHalf 5.2**; step 4; pooled strips/dashes.
-- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a strongly distinct deterministic periodic layout (`ringX` 95..190 with ±1 direction, `ringZ` 80..175, `chicaneX`/`chicaneZ` 28..76, 3rd/4th harmonics) with sharp hairpins, chicanes, and **separate real gravel shortcut paths** (`gravelGeo`, `branchInfoAt`, `shortcutCenterAt`, `isOnShortcut`, `splitIslandAt`).
-  - At each shortcut branch, a **separate 5.4m-wide sandy gravel road** diverges off the asphalt edge (`amp` 7.5..10m out) with **3D raised split-island curbs, glowing gore bollards, cyan/orange lane markers, and crisp chevron arrow decals** at entrance and exit.
-  - Leaving the main asphalt onto the gravel shortcut (`isOnShortcut`) grants a **1.45x speed boost**, while the split island guides the car cleanly onto either path.
-- **Scenery & Destructibles**: vibrant Miami sky gradients, golden sun / moonlit stars, pastel Art Deco houses, trees, neon streetlamps, hot-air balloons, clouds, and **3D streaking rain** (`createRain`) during night mode. Individual **roadside crash barriers and edge trees** sit along the drivable shoulder (`driveHalf - 0.15` .. `driveHalf + 0.35`) and **shatter/disappear on impact** (`brokenKeys`), spawning **10 tumbling 3D debris chunks** (`DEBRIS_POOL = 64`) with zero speed penalty.
+- **Closed C1 procedural circuit** `CIRCUIT_LENGTH = 960` (~SPEED_BASE·RACE_SECONDS): each map seed builds a smooth, non-tight deterministic periodic layout (`ringX` 145..200 with ±1 direction, `ringZ` 120..175, `chicaneX`/`chicaneZ` 16..36, 3rd/4th harmonics capped so the camera never spins 360° on tight loops) with **separate real gravel shortcut paths** (`gravelGeo`, `branchInfoAt`, `shortcutCenterAt`, `isOnShortcut`, `splitIslandAt`).
+  - At each shortcut branch, a **separate 5.4m-wide sandy gravel road** diverges off the asphalt shoulder (`ROAD.driveHalf + env * 2.4`), bordered by **3D raised split-island curbs, glowing gore bollards, cyan/orange lane markers, and crisp chevron arrow decals** at entrance and exit.
+  - Inside a branch on the shortcut side, the edge cushion relaxes so the car steers freely off the asphalt onto the gravel shortcut (`isOnShortcut`) and gets a **1.45x speed boost**.
+- **Scenery & Destructibles**: vibrant Miami sky gradients, golden sun / moonlit stars, pastel Art Deco houses, trees, neon streetlamps, hot-air balloons, clouds, and **3D streaking rain** (`createRain`) during night mode. Track-clearance sampling (`isTooCloseToTrack`) ensures no tree or house ever spawns on the track. Individual **roadside crash barriers** along the drivable shoulder (`driveHalf - 0.15`) **shatter/disappear on impact** (`brokenKeys`), spawning **4 subtle tumbling 3D debris chunks** with zero speed penalty.
 - **Friendly helpers**: silent cute roadside mascots cheer/wave with animation when the car passes; no dialogue, no text.
 
 ## Player car
 - Original procedural **Miami coupe** built with `model-procedural-3d-cars` hard points (metres, +Y up, +Z nose): length 4.4, width 2.3, wheelbase 2.62, track 1.96, tire radius 0.5, tire width 0.36; reuse `CAR` + wheel anchors; fender arch flares, A-pillars, brake rotors, recessed lamps, ground shadow, cyan underglow, **night headlight beam cones**, and **animated raindrops** on the car body during night rain.
-- **Lap-gated Menus & Garage (Car Visible)**:
-  - **After Lap 1**: Pauses on `#stage-menu` (docked low so the 3D car stays visible) with a **Next Map** button to launch Lap 2 on a new procedural track.
-  - **After Lap 2**: Opens the **Garage** (`#garage-swatches` in `#stage-menu`) with the player car visible so they can pick a new car color, then press **Continue** to advance to **Night mode (`dusk`)** on the next procedural track.
-  - **After Lap 4**: Opens the **Garage** with color swatches plus hat/horn customization (`#garage-custom`), then continues back to Day mode, etc.
+- **Full-Screen Showcase & Garage Views (Slowly Rotating Car)**:
+  - **After Lap 1**: Opens a full-screen Showcase view (`#stage-menu`) where the **player car rotates slowly** on a front-three-quarter camera angle, with **Next Map** and **Exit** buttons.
+  - **After Lap 2**: Opens the **full-screen Garage** (`#stage-menu.garage-mode`) with the rotating player car and color swatches (`#garage-swatches`) to pick a new car color, plus **Continue** (advances to **Night mode (`dusk`)** on the next procedural track) and **Exit**.
+  - **After Lap 4**: Opens the **full-screen Garage** with color swatches plus hat/horn customization (`#garage-custom`), then continues back to Day mode, etc.
 - **Steering:** one damped steering value `steer` clamp ±0.42; `u=clamp(pointer+keys,-1,1)`; targetOffset=u·driveHalf; offset damp; lateral-velocity steering; body roll `-steer·0.22`; front-wheel angle `steer·1.05`; same presented pose for car + camera.
 - **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge/barrier hit.
 - Wheel spin from simulated distance; render-only update.
@@ -27,14 +27,14 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 - Pooled **`TRAFFIC_POOL=8`** procedural cartoon cars, shared `CAR` + wheel anchors, reduced detail, deterministic `hash`.
 - **Oncoming** cars (`TRAFFIC_ONCOMING=4`): opposite lane, `yaw=roadYaw+π`, `s` decreasing (`ONCOMING_SPEED=9`), gently evading if the player enters their lane.
 - **Forward / from-behind** cars (`TRAFFIC_FROM_BEHIND=4`): forward lane with **deterministic variable speeds per car** (some slower `17..21.5` m/s spawned ahead so the player can catch up to them, some faster `28..33.5` m/s spawned behind so they catch up and overtake), and all **auto-evade the player's lane** when approaching or passing.
-- **Ghosted: no collisions**, no player mutation, no score/speed effect; glides past with a **soft whoosh + tiny sparkle**; **fade in on spawn**; `reset()`.
+- **Overlap & Collision Prevention**: `ensureClearS` enforces minimum longitudinal spacing (`>= 26`m between traffic cars and `>= 28`m from player start `s=0`); during updates, cars evade both the player's lane and other nearby traffic cars so cars never spawn inside one another or collide with the user car.
 
 ## Collectibles (Sparkle Streak)
 - **COUNT=14**, **SPACING=52**, **FIRST=80**, **COLLECT_RADIUS=4.0**; gentle arcs across sharp curves; adapted to `CIRCUIT_LENGTH`; deterministic placement; gentle magnetism; clamp inside road; `reset()`.
 - Bright star + glow; **bright sparkle burst + short pleasant chime**; **Sparkle Streak:** collecting in a row makes each burst bigger + a slow-fading rainbow trail; **no penalty, no lost stars**; bounded burst pool; no `Math.random`.
 
 ## Audio (procedural rock soundtrack + soft SFX)
-- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedurally generated 16-step Rock Soundtrack** (`generateRockPattern(mapSeed)` using `hash`: driving bassline, power-chord fifths, kick & snare pulse at audible gain).
+- WebAudio **soft warm low-pass engine**: triangle + sine (**no sawtooth**), lower Q, gentle cutoff, pitch tied to speed; plus a **procedurally generated 16-step Rock Soundtrack** (`generateRockPattern(seed)` using `hash`: driving bassline, power-chord fifths, kick & snare pulse at audible gain) that **changes on each new lap** (`audio.setSeed(mapSeed + totalLaps * 7)`).
 - Happy chime; gentle whoosh/sparkle; horn options (toot/boing/bell); soft boing on edge/barrier hit; **happy-finish cheer**; **easy mute**; safe when no AudioContext; pause on tab hide.
 
 ## Camera (readable, calm)

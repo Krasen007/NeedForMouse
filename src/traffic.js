@@ -60,6 +60,27 @@ export function createTraffic(scene, { onPass } = {}) {
     place(slot, 0);
   }
 
+  function circDist(a, b) {
+    const d = Math.abs(wrapCircuit(a) - wrapCircuit(b));
+    return Math.min(d, CIRCUIT_LENGTH - d);
+  }
+
+  function ensureClearS(candidateS, selfSlot) {
+    let s = wrapCircuit(candidateS);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      let conflict = circDist(s, 0) < 28;
+      if (!conflict) {
+        for (const other of slots) {
+          if (other === selfSlot || other.age === undefined) continue;
+          if (circDist(s, other.s) < 26) { conflict = true; break; }
+        }
+      }
+      if (!conflict) return s;
+      s = wrapCircuit(s + 32);
+    }
+    return s;
+  }
+
   function baseSpawn(slot) {
     const i = slot.index + mapSeed * 17;
     slot.targetLane = slot.oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE;
@@ -67,16 +88,15 @@ export function createTraffic(scene, { onPass } = {}) {
     slot.steer = 0;
     if (slot.oncoming) {
       slot.speed = ONCOMING_SPEED;
-      slot.s = wrapCircuit(120 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30);
+      slot.s = ensureClearS(120 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30, slot);
     } else {
-      // Variable deterministic speed per car: some slower (17..21) so player catches up,
-      // some faster (28..33) so they catch up from behind and overtake!
       const hSpeed = hash(slot.index * 19 + mapSeed * 31);
       const isCatchable = slot.index % 2 === 0;
       slot.speed = isCatchable ? (17 + hSpeed * 4.5) : (28 + hSpeed * 5.5);
-      slot.s = isCatchable
-        ? wrapCircuit(85 + slot.index * 55 + hash(i + 7) * 35)
-        : wrapCircuit(-55 - slot.index * 26 + hash(i + 7) * 18);
+      const rawS = isCatchable
+        ? (85 + slot.index * 55 + hash(i + 7) * 35)
+        : (-55 - slot.index * 26 + hash(i + 7) * 18);
+      slot.s = ensureClearS(rawS, slot);
     }
     slot.age = 0;
     slot.fade = 0;
@@ -129,9 +149,10 @@ export function createTraffic(scene, { onPass } = {}) {
         if (aheadDist > 160 && aheadDist < CIRCUIT_LENGTH - 130 && slot.age > 2) {
           // Recycle far-ahead car back behind or ahead depending on its speed
           const hRespawn = hash(slot.index * 13 + Math.floor(time) + mapSeed);
-          slot.s = slot.speed > 24
-            ? wrapCircuit(ps - 65 - hRespawn * 45)
-            : wrapCircuit(ps + 95 + hRespawn * 45);
+          const rawS = slot.speed > 24
+            ? (ps - 65 - hRespawn * 45)
+            : (ps + 95 + hRespawn * 45);
+          slot.s = ensureClearS(rawS, slot);
           slot.age = 0;
           slot.fade = 0;
           slot.passed = false;
@@ -139,23 +160,32 @@ export function createTraffic(scene, { onPass } = {}) {
         if (behindDist > 130 && behindDist < CIRCUIT_LENGTH - 160 && slot.age > 2 && slot.speed < 24) {
           // Slower car that fell far behind respawns ahead so the player can catch up to it again
           const hRespawn = hash(slot.index * 23 + Math.floor(time) + mapSeed);
-          slot.s = wrapCircuit(ps + 95 + hRespawn * 45);
+          slot.s = ensureClearS(ps + 95 + hRespawn * 45, slot);
           slot.age = 0;
           slot.fade = 0;
           slot.passed = false;
         }
         const approachingFromBehind = behindDist > 0 && behindDist < 42;
-        const besidePlayer = aheadDist < 12 || behindDist < 12;
+        const besidePlayer = aheadDist < 14 || behindDist < 14;
         const lateralGap = Math.abs(slot.lane - po);
-        if ((approachingFromBehind || besidePlayer) && lateralGap < 2.6) {
-          slot.targetLane = po >= 0 ? -(TRAFFIC_LANE + 0.7) : (TRAFFIC_LANE + 0.7);
+        if ((approachingFromBehind || besidePlayer) && lateralGap < 2.8) {
+          slot.targetLane = po >= 0 ? -(ROAD.driveHalf - 0.9) : (ROAD.driveHalf - 0.9);
         } else if (behindDist > 55 && aheadDist > 30) {
           slot.targetLane = TRAFFIC_LANE;
         }
       }
 
+      // Avoid overlapping other traffic cars
+      for (const other of slots) {
+        if (other === slot) continue;
+        if (circDist(slot.s, other.s) < 11 && Math.abs(slot.lane - other.lane) < 2.3) {
+          slot.targetLane = other.lane >= 0 ? -(ROAD.driveHalf - 1.1) : (ROAD.driveHalf - 1.1);
+          break;
+        }
+      }
+
       const prevLane = slot.lane;
-      slot.lane += (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 4.2));
+      slot.lane += (slot.targetLane - slot.lane) * (1 - Math.exp(-safeDt * 6.5));
       slot.lane = clamp(slot.lane, -(ROAD.driveHalf - 1.0), ROAD.driveHalf - 1.0);
       slot.steer = clamp((slot.lane - prevLane) / Math.max(1e-3, safeDt) * 0.04, -0.35, 0.35);
 

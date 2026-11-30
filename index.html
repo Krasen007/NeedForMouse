@@ -47,15 +47,22 @@
       <div id="custom-picker" class="picker-tray hidden" aria-label="Car customization"></div>
     </div>
 
-    <!-- Lap complete / Garage overlay (docked low so the 3D car stays clearly visible) -->
+    <!-- Full-screen Showcase (Lap 1 Next Map) / Garage (Lap 2+ Color & Custom) -->
     <div id="stage-menu" class="stage-menu hidden" role="dialog" aria-label="Next track">
+      <div id="stage-title" class="stage-title">Next Map</div>
       <div class="stage-card">
         <div id="garage-swatches" class="garage-row hidden" aria-label="Pick car color"></div>
         <div id="garage-custom" class="garage-row hidden" aria-label="Pick car hat and horn"></div>
-        <button id="next-map-btn" class="next-map-btn" type="button" aria-label="Next map" title="Next map">
-          <span id="next-map-label">Next Map</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <div class="stage-actions">
+          <button id="exit-btn" class="exit-btn" type="button" aria-label="Exit to menu" title="Exit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Exit</span>
+          </button>
+          <button id="next-map-btn" class="next-map-btn" type="button" aria-label="Next map" title="Next map">
+            <span id="next-map-label">Next Map</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
       </div>
     </div>
 
