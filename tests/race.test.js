@@ -1,11 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RACE_SECONDS, createRace, advanceRace, restartRace } from '../src/race.js';
+import { RACE_SECONDS, TARGET_LAPS, createRace, advanceRace, restartRace } from '../src/race.js';
 import { FIXED_DT } from '../src/sim.js';
 
 test('RACE_SECONDS=40', () => {
   assert.equal(RACE_SECONDS, 40);
+});
+
+test('TARGET_LAPS=1 finishes on lap completion', () => {
+  const race = createRace();
+  assert.equal(race.targetLaps, 1);
+  advanceRace(race, FIXED_DT, { lapNow: 1 });
+  assert.equal(race.phase, 'finished');
 });
 
 test('fixed-step elapsed; finished; no advance after finish; no NaN', () => {

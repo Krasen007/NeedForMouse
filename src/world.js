@@ -140,7 +140,7 @@ function instanced(geometry, material, count) {
   return mesh;
 }
 
-function makeScenery(scene) {
+function makeScenery(scene, getSeed = () => 1) {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
@@ -310,7 +310,8 @@ function makeScenery(scene) {
 
     for (let k = firstChunk; k <= lastChunkIndex; k++) {
       for (const side of [-1, 1]) {
-        const seed = k * 13 + (side > 0 ? 5 : 1);
+        const mapSeed = Number.isFinite(getSeed()) ? getSeed() : 1;
+        const seed = k * 13 + (side > 0 ? 5 : 1) + mapSeed * 1000;
         const sProp = k * CHUNK + 3 + hash(seed) * (CHUNK - 6);
 
         if (hash(seed + 2) < 0.11) {
@@ -510,6 +511,7 @@ export function createWorld(scene) {
   scene.add(hemi, key, rim);
 
   let mode = 'day';
+  let mapSeed = 1;
   let sky = makeSky(mode);
   let sun = makeSun(mode);
   const duskStars = makeStarsDusk(scene);
@@ -524,7 +526,7 @@ export function createWorld(scene) {
   ground.position.y = -0.12;
   scene.add(ground);
 
-  const scenery = makeScenery(scene);
+  const scenery = makeScenery(scene, () => mapSeed);
   const balloons = makeBalloons(scene);
   const clouds = makeClouds(scene);
   const helpers = [];
@@ -594,12 +596,22 @@ export function createWorld(scene) {
     }
   }
 
-  function reset() {
+  function reset(nextSeed = mapSeed) {
+    mapSeed = Number.isFinite(nextSeed) ? nextSeed : mapSeed;
     scenery.reset();
+    for (let i = 0; i < helpers.length; i++) {
+      helpers[i].s = 120 + i * 240 + hash(mapSeed + i * 13) * 40;
+      helpers[i].side = (i + Math.floor(hash(mapSeed + i) * 2)) % 2 === 0 ? -1 : 1;
+    }
     update(0, 0);
+  }
+
+  function setMap(map) {
+    if (map && Number.isFinite(map.seed)) mapSeed = map.seed;
+    reset(mapSeed);
   }
 
   applyMode('day');
 
-  return { update, reset, setMode: applyMode, hit: scenery.hit, get mode() { return mode; } };
+  return { update, reset, setMode: applyMode, setMap, hit: scenery.hit, get mode() { return mode; }, get mapSeed() { return mapSeed; } };
 }

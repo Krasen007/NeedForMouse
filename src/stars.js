@@ -66,15 +66,17 @@ export function createStars(scene, { onCollect } = {}) {
   const items = [];
   let furthest = FIRST + SPACING * (COUNT - 1);
   let seed = 1;
+  let mapSeed = 1;
   let burstScale = 1;
 
   function place(item, s, seedVal) {
     item.s = s;
-    const base = pickOffset(seedVal);
-    const arc = Math.sin(((s % CIRCUIT_LENGTH) / CIRCUIT_LENGTH) * Math.PI * 2) * 0.9;
+    const sv = seedVal + mapSeed * 101;
+    const base = pickOffset(sv);
+    const arc = Math.sin(((s % CIRCUIT_LENGTH) / CIRCUIT_LENGTH) * Math.PI * 2 + hash(mapSeed + 7) * Math.PI * 2) * 0.9;
     item.offset = clamp(base + arc, -(ROAD.driveHalf - 1), ROAD.driveHalf - 1);
     item.drawOffset = item.offset;
-    item.phase = hash(seedVal + 17) * Math.PI * 2;
+    item.phase = hash(sv + 17) * Math.PI * 2;
   }
 
   for (let i = 0; i < COUNT; i++) {
@@ -218,7 +220,8 @@ export function createStars(scene, { onCollect } = {}) {
     particleGeometry.attributes.color.needsUpdate = true;
   }
 
-  function reset() {
+  function reset(nextSeed = mapSeed) {
+    mapSeed = Number.isFinite(nextSeed) ? nextSeed : mapSeed;
     furthest = FIRST + SPACING * (COUNT - 1);
     seed = 1;
     particleCursor = 0;
@@ -231,7 +234,6 @@ export function createStars(scene, { onCollect } = {}) {
       roadPoint(item.s, item.drawOffset, point);
       item.group.position.set(point.x, 1.9, point.z);
     }
-    // clear burst pool
     for (let i = 0; i < MAX_PARTICLES; i++) {
       lifes[i] = 0;
       positions[i * 3 + 1] = -999;
@@ -247,10 +249,16 @@ export function createStars(scene, { onCollect } = {}) {
     burstScale = clamp(Number.isFinite(v) ? v : 1, 1, 3);
   }
 
+  function setMap(map) {
+    if (map && Number.isFinite(map.seed)) mapSeed = map.seed;
+    reset(mapSeed);
+  }
+
   return {
     update,
     reset,
     setBurstScale,
+    setMap,
     items,
     get count() { return items.length; },
     get furthest() { return furthest; },

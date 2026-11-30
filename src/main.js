@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH } from './road.js';
+import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH, makeMapConfig, setActiveMapConfig } from './road.js';
 import { createCar, CAR, CAR_PAINTS, CAR_HATS } from './car.js';
 import { createWorld } from './world.js';
 import { createStars } from './stars.js';
 import { createAudio } from './audio.js';
 import { createTraffic } from './traffic.js';
-import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS } from './race.js';
+import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS, TARGET_LAPS } from './race.js';
 import { createCameraRig, updateCameraRig, applyCamera, FOV, CAM_BACK, CAM_HEIGHT, LOOK_AHEAD } from './camera.js';
 import { createInput } from './input.js';
 import { createSparkleTrail, createConfetti, createSpeedLines } from './fx.js';
@@ -61,6 +61,11 @@ const state = {
   started: false,
   time: 0,
   phase: 'running',
+  mapSeed: 1,
+  laps: 0,
+  totalLaps: 0,
+  unlockPaint: false,
+  unlockCustomize: false,
 };
 
 /* ---------------- stars + sparkle streak ---------------- */
@@ -136,7 +141,6 @@ window.addEventListener('pointermove', readPointer, { passive: true });
 window.addEventListener('pointerdown', (event) => {
   readPointer(event);
   input.pointerEnter();
-  startGame();
 }, { passive: true });
 window.addEventListener('pointerup', () => { /* hold-last; no reset */ }, { passive: true });
 window.addEventListener('pointercancel', () => { input.pointerCancel(); document.body.classList.remove('touching'); }, { passive: true });
@@ -146,14 +150,22 @@ window.addEventListener('pointerenter', () => { input.pointerEnter(); }, { passi
 if (goBtn) {
   goBtn.addEventListener('click', (event) => { event.stopPropagation(); startGame(); });
 }
+function updateHudLocks() {
+  const paintLocked = !state.unlockPaint;
+  const customLocked = !state.unlockCustomize;
+  if (paintBtn) { paintBtn.disabled = paintLocked; paintBtn.classList.toggle('locked', paintLocked); paintBtn.setAttribute('aria-hidden', paintLocked ? 'true' : 'false'); }
+  if (hatBtn) { hatBtn.disabled = customLocked; hatBtn.classList.toggle('locked', customLocked); hatBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false'); }
+  if (hornBtn) { hornBtn.disabled = customLocked; hornBtn.classList.toggle('locked', customLocked); hornBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false'); }
+}
+
 if (restartBtn) {
-  restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace(); });
+  restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace({ nextMap: true }); });
 }
 modeSunBtn?.addEventListener('click', (e) => { e.stopPropagation(); applyMode('day'); });
 modeMoonBtn?.addEventListener('click', (e) => { e.stopPropagation(); applyMode('dusk'); });
-paintBtn?.addEventListener('click', (e) => { e.stopPropagation(); paintIndex = (paintIndex + 1) % CAR_PAINTS.length; car.setPaint(CAR_PAINTS[paintIndex]); audio.sparkle(); });
-hatBtn?.addEventListener('click', (e) => { e.stopPropagation(); hatIndex = (hatIndex + 1) % CAR_HATS.length; car.setHat(CAR_HATS[hatIndex]); audio.sparkle(); });
-hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); hornIndex = (hornIndex + 1) % hornKinds.length; audio.horn(hornKinds[hornIndex]); });
+paintBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockPaint) return; paintIndex = (paintIndex + 1) % CAR_PAINTS.length; car.setPaint(CAR_PAINTS[paintIndex]); audio.sparkle(); });
+hatBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockCustomize) return; hatIndex = (hatIndex + 1) % CAR_HATS.length; car.setHat(CAR_HATS[hatIndex]); audio.sparkle(); });
+hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockCustomize) return; hornIndex = (hornIndex + 1) % hornKinds.length; audio.horn(hornKinds[hornIndex]); });
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') input.setKey(event.key, true);
@@ -185,8 +197,7 @@ let cameraSnap = true;
 const camRig = createCameraRig();
 
 function startGame() {
-  if (state.started && race.phase !== 'finished') return;
-  if (race.phase === 'finished') { restartRace(); return; }
+  if (state.started) return;
   state.started = true;
   document.body.classList.add('started');
   if (startEl) startEl.classList.add('hidden');
@@ -197,8 +208,21 @@ function startGame() {
   stepper.reset();
 }
 
-function restartRace() {
-  // reset everything for a NEW race (not a failure path)
+function applyMap(seed) {
+  state.mapSeed = Number.isFinite(seed) ? seed : 1;
+  const map = makeMapConfig(state.mapSeed);
+  setActiveMapConfig(map);
+  road.setMap?.(map);
+  world.setMap?.(map);
+  stars.setMap?.(map);
+  traffic.setMap?.(map);
+  return map;
+}
+
+function restartRace({ nextMap = false } = {}) {
+  if (nextMap) state.mapSeed = (Number.isFinite(state.mapSeed) ? state.mapSeed : 1) + 1;
+  else state.mapSeed = Number.isFinite(state.mapSeed) ? state.mapSeed : 1;
+
   state.s = 0;
   state.offset = 0;
   state.steer = 0;
@@ -206,6 +230,9 @@ function restartRace() {
   state.time = 0;
   state.speed = SPEED_BASE;
   state.phase = 'running';
+  state.laps = 0;
+
+  applyMap(state.mapSeed);
 
   sim = createSimState();
   prev = snapshot(sim);
@@ -226,19 +253,21 @@ function restartRace() {
   input.reset();
   input.clearKeys();
 
-  cameraSnap = true; // camera snap once
+  cameraSnap = true;
   camRig.ready = false;
 
-  stepper.reset(); // accumulator reset
-  lastFrame = performance.now(); // lastFrame reset
+  stepper.reset();
+  lastFrame = performance.now();
 
-  state.started = true;
-  document.body.classList.add('started');
+  state.started = false;
+  finishedShown = false;
+  document.body.classList.remove('started');
   if (endEl) { endEl.classList.add('hidden'); endEl.classList.remove('shown'); }
-  if (startEl) startEl.classList.add('hidden');
+  if (startEl) startEl.classList.remove('hidden');
 
   audio.reset();
   if (totalEl) totalEl.textContent = String(state.score);
+  updateHudLocks();
 }
 
 
@@ -249,26 +278,30 @@ let sim = createSimState();
 let prev = snapshot(sim);
 let curr = snapshot(sim);
 
-const stepper = createStepper((dt) => {
-  prev = curr;
-  sim = stepSim(sim, dt, { u: input.u(), keyTarget: input.keyTarget() });
-  curr = snapshot(sim);
+  const stepper = createStepper((dt) => {
+    prev = curr;
+    sim = stepSim(sim, dt, { u: input.u(), keyTarget: input.keyTarget() });
+    curr = snapshot(sim);
 
-  if (state.started) advanceRace(race, dt);
-  state.phase = race.phase;
+    if (state.started) {
+      const lapNow = Math.floor((Number.isFinite(curr.s) ? curr.s : 0) / CIRCUIT_LENGTH);
+      state.laps = lapNow;
+      advanceRace(race, dt, { lapNow });
+    }
+    state.phase = race.phase;
 
-  stars.update(dt, curr.s, curr.offset, curr.time);
-  road.update(curr.s);
-  world.update(curr.s, curr.time);
-  traffic.update(dt, curr.s, curr.offset, curr.time);
+    stars.update(dt, curr.s, curr.offset, curr.time);
+    road.update(curr.s);
+    world.update(curr.s, curr.time);
+    traffic.update(dt, curr.s, curr.offset, curr.time);
 
-  // sync render-facing state (sim speed separate from render FPS)
-  state.s = curr.s;
-  state.offset = curr.offset;
-  state.steer = curr.steer;
-  state.speed = curr.speed;
-  state.time = curr.time;
-});
+    // sync render-facing state (sim speed separate from render FPS)
+    state.s = curr.s;
+    state.offset = curr.offset;
+    state.steer = curr.steer;
+    state.speed = curr.speed;
+    state.time = curr.time;
+  });
 
 let finishedShown = false;
 
@@ -361,10 +394,15 @@ function tick(now) {
 
   if (state.started && race.phase === 'finished' && !finishedShown) {
     finishedShown = true;
+    state.totalLaps = (Number.isFinite(state.totalLaps) ? state.totalLaps : 0) + 1;
+    if (state.totalLaps >= 2) state.unlockPaint = true;
+    if (state.totalLaps >= 4) state.unlockCustomize = true;
+    const autoMode = Math.floor(state.totalLaps / 2) % 2 === 0 ? 'day' : 'dusk';
+    applyMode(autoMode);
+    updateHudLocks();
     audio.cheer();
     confetti.burst(carPoint.x, 1, carPoint.z);
-    if (endEl) { endEl.classList.remove('hidden'); endEl.classList.add('shown'); }
-    if (totalEl) totalEl.textContent = String(state.score);
+    restartRace({ nextMap: true });
   }
   if (race.phase !== 'finished') finishedShown = false;
 
@@ -375,7 +413,9 @@ resize();
 requestAnimationFrame(tick);
 
 // Preserve + extend debugging surface; simulation speed reported separately from render FPS.
+applyMap(state.mapSeed);
 applyMode('day');
+updateHudLocks();
 
 window.__NFM = {
   state,
@@ -397,9 +437,11 @@ window.__NFM = {
   renderInfo: () => ({ ...renderer.info.render, speed: state.speed, fpsIndependent: true }),
   restartRace,
   startGame,
-  CAM_BACK, CAM_HEIGHT, LOOK_AHEAD, FOV, SPEED_BASE, RACE_SECONDS, CIRCUIT_LENGTH, CAR, ROAD,
+  CAM_BACK, CAM_HEIGHT, LOOK_AHEAD, FOV, SPEED_BASE, RACE_SECONDS, TARGET_LAPS, CIRCUIT_LENGTH, CAR, ROAD,
   get mode() { return mode; },
   setMode: applyMode,
+  applyMap,
+  get mapSeed() { return state.mapSeed; },
   CAR_PAINTS,
   CAR_HATS,
 };

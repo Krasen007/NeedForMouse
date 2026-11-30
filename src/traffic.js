@@ -38,6 +38,7 @@ export function createTraffic(scene, { onPass } = {}) {
 
   const point = new THREE.Vector3();
   const slots = [];
+  let mapSeed = 1;
   for (let i = 0; i < TRAFFIC_POOL; i++) {
     const oncoming = i < TRAFFIC_ONCOMING;
     const paint = TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
@@ -58,13 +59,11 @@ export function createTraffic(scene, { onPass } = {}) {
   }
 
   function baseSpawn(slot) {
-    const i = slot.index;
+    const i = slot.index + mapSeed * 17;
     if (slot.oncoming) {
-      // spawn ahead on opposite lane; s will decrease
-      slot.s = wrapCircuit(120 + i * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30);
+      slot.s = wrapCircuit(120 + slot.index * (CIRCUIT_LENGTH / TRAFFIC_POOL) + hash(i + 3) * 30);
     } else {
-      // spawn behind on forward lane; s will increase forward
-      slot.s = wrapCircuit(-40 - i * 8 + hash(i + 7) * 12);
+      slot.s = wrapCircuit(-40 - slot.index * 8 + hash(i + 7) * 12);
     }
     slot.age = 0;
     slot.fade = 0;
@@ -123,16 +122,23 @@ export function createTraffic(scene, { onPass } = {}) {
     }
   }
 
-  function reset() {
+  function reset(nextSeed = mapSeed) {
+    mapSeed = Number.isFinite(nextSeed) ? nextSeed : mapSeed;
     for (const slot of slots) {
       baseSpawn(slot);
       place(slot, 0);
     }
   }
 
+  function setMap(map) {
+    if (map && Number.isFinite(map.seed)) mapSeed = map.seed;
+    reset(mapSeed);
+  }
+
   return {
     update,
     reset,
+    setMap,
     group,
     slots,
     get poolSize() { return slots.length; },

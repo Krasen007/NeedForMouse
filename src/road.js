@@ -1,15 +1,7 @@
 import * as THREE from 'three';
 
-/**
- * The road is a **closed, C1, periodic circuit** in the XZ plane.
- * `s` is metres travelled along the centerline; `roadPoint(s+L)=roadPoint(s)`
- * and `roadSlope(s+L)=roadSlope(s)` for `L = CIRCUIT_LENGTH`.
- *
- * `roadSlope(s)` is the analytic derivative of `roadX(s)`; the full centerline
- * tangent combines `roadSlope` (dx/ds) with `roadTangentZ` (dz/ds). Everything
- * is placed relative to `roadPoint`, so nothing has to exist beyond a short
- * window around the camera.
- */
+import { hash } from './rand.js';
+
 export const ROAD = {
   halfWidth: 8,
   driveHalf: 5.2,
@@ -18,65 +10,153 @@ export const ROAD = {
   step: 4,
 };
 
-/** Closed circuit length; ~= SPEED_BASE * RACE_SECONDS (24 * 40 = 960). */
 export const CIRCUIT_LENGTH = 960;
 
 const TAU = Math.PI * 2;
-const W = TAU / CIRCUIT_LENGTH;
 
-// Closed C1 shape: ring + integer-harmonic chicanes/hairpins (C1, periodic).
-const RING_X = 150;
-const RING_Z = 120;
-const CHICANE_X = 34; // smooth chicane amplitude (harmonic 2 in X)
-const CHICANE_Z = 24; // hairpin amplitude (harmonic 3 in Z)
-const CHICANE_PHASE = 0.6;
+const DEFAULT_MAP = makeMapConfig(1);
+let activeMap = DEFAULT_MAP;
 
-function wrap(s) {
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+export function makeMapConfig(seed = 1) {
+  const s = Number.isFinite(seed) ? seed : 1;
+  const ringX = 136 + hash(s + 11) * 34;
+  const ringZ = 104 + hash(s + 13) * 34;
+  const chicaneX = 24 + hash(s + 17) * 20;
+  const chicaneZ = 16 + hash(s + 19) * 20;
+  const phaseA = hash(s + 23) * TAU;
+  const phaseB = hash(s + 29) * TAU;
+  const phaseC = hash(s + 31) * TAU;
+  const h3x = 0.3 + hash(s + 37) * 0.5;
+  const h3z = 0.3 + hash(s + 41) * 0.5;
+  const branchA = 0.16 + hash(s + 43) * 0.1;
+  const branchB = 0.5 + hash(s + 47) * 0.1;
+  const branchC = 0.78 + hash(s + 53) * 0.08;
+  return {
+    seed: s,
+    length: CIRCUIT_LENGTH,
+    w: TAU / CIRCUIT_LENGTH,
+    ringX, ringZ, chicaneX, chicaneZ,
+    phaseA, phaseB, phaseC,
+    h3x, h3z,
+    branches: [branchA, branchB, branchC].map((t, i) => {
+      const center = wrapS(t * CIRCUIT_LENGTH, CIRCUIT_LENGTH);
+      const len = 72 + hash(s + 61 + i) * 28;
+      const side = hash(s + 71 + i) > 0.5 ? 1 : -1;
+      const amp = 2.2 + hash(s + 79 + i) * 1.2;
+      return { center, len, side, amp };
+    }),
+  };
+}
+
+export function setActiveMapConfig(config) {
+  activeMap = config && Number.isFinite(config.length) ? config : DEFAULT_MAP;
+  return activeMap;
+}
+
+export function getActiveMapConfig() { return activeMap; }
+
+function wrapS(s, L = activeMap.length) {
   if (!Number.isFinite(s)) return 0;
-  const L = CIRCUIT_LENGTH;
   let t = s % L;
   if (t < 0) t += L;
   return t;
 }
 
-/** Centerline X(s); periodic with period CIRCUIT_LENGTH. */
+function branchOffset(s, map = activeMap) {
+  const ss = wrapS(s, map.length);
+  let out = 0;
+  for (const b of map.branches) {
+    const half = b.len / 2;
+    const d = signedDist(ss, b.center, map.length);
+    if (Math.abs(d) > half) continue;
+    const t = (d + half) / b.len; // 0..1
+    const env = Math.sin(t * Math.PI);
+    const shape = Math.sin(t * Math.PI) * (0.7 + 0.3 * Math.sin(t * TAU));
+    out += b.side * b.amp * env * shape;
+  }
+  return out;
+}
+
+function branchSlope(s, map = activeMap) {
+  const eps = 0.5;
+  return (branchOffset(s + eps, map) - branchOffset(s - eps, map)) / (2 * eps);
+}
+
+function signedDist(s, center, L) {
+  let d = s - center;
+  if (d > L / 2) d -= L;
+  if (d < -L / 2) d += L;
+  return d;
+}
+
+function baseX(s, map = activeMap) {
+  const a = map.w * wrapS(s, map.length);
+  return (
+    map.ringX * Math.sin(a) +
+    map.chicaneX * Math.sin(2 * a + map.phaseA) +
+    map.h3x * map.chicaneX * Math.sin(3 * a - map.phaseB) +
+    0.22 * map.chicaneX * Math.sin(4 * a + map.phaseC)
+  );
+}
+
+function baseZ(s, map = activeMap) {
+  const a = map.w * wrapS(s, map.length);
+  return (
+    -map.ringZ * Math.cos(a) +
+    map.chicaneZ * Math.cos(2 * a + map.phaseA) +
+    map.h3z * map.chicaneZ * Math.cos(3 * a - map.phaseC) +
+    0.22 * map.chicaneZ * Math.sin(4 * a - map.phaseB)
+  );
+}
+
+function baseSlopeX(s, map = activeMap) {
+  const a = map.w * wrapS(s, map.length);
+  return (
+    map.ringX * map.w * Math.cos(a) +
+    2 * map.chicaneX * map.w * Math.cos(2 * a + map.phaseA) +
+    3 * map.h3x * map.chicaneX * map.w * Math.cos(3 * a - map.phaseB) +
+    0.88 * map.chicaneX * map.w * Math.cos(4 * a + map.phaseC)
+  );
+}
+
+function baseSlopeZ(s, map = activeMap) {
+  const a = map.w * wrapS(s, map.length);
+  return (
+    map.ringZ * map.w * Math.sin(a) +
+    -2 * map.chicaneZ * map.w * Math.sin(2 * a + map.phaseA) +
+    -3 * map.h3z * map.chicaneZ * map.w * Math.sin(3 * a - map.phaseC) +
+    0.88 * map.chicaneZ * map.w * Math.cos(4 * a - map.phaseB)
+  );
+}
+
 export function roadX(s) {
-  const a = W * wrap(s);
-  return (
-    RING_X * Math.sin(a) +
-    CHICANE_X * Math.sin(2 * a + CHICANE_PHASE) +
-    0.5 * CHICANE_X * Math.sin(3 * a - CHICANE_PHASE)
-  );
+  const ss = wrapS(s);
+  const tx = baseSlopeX(ss);
+  const tz = baseSlopeZ(ss);
+  const inv = 1 / Math.hypot(tx, tz);
+  const nx = -tz * inv;
+  return baseX(ss) + branchOffset(ss) * nx;
 }
 
-/** Centerline Z(s); periodic with period CIRCUIT_LENGTH (closed loop). */
 export function roadZ(s) {
-  const a = W * wrap(s);
-  return (
-    -RING_Z * Math.cos(a) +
-    CHICANE_Z * Math.cos(2 * a + CHICANE_PHASE) +
-    0.5 * CHICANE_Z * Math.cos(3 * a - CHICANE_PHASE)
-  );
+  const ss = wrapS(s);
+  const tx = baseSlopeX(ss);
+  const tz = baseSlopeZ(ss);
+  const inv = 1 / Math.hypot(tx, tz);
+  const nz = tx * inv;
+  return baseZ(ss) + branchOffset(ss) * nz;
 }
 
-/** Analytic dx/ds; periodic with period CIRCUIT_LENGTH; matches roadX. */
 export function roadSlope(s) {
-  const a = W * wrap(s);
-  return (
-    RING_X * W * Math.cos(a) +
-    2 * CHICANE_X * W * Math.cos(2 * a + CHICANE_PHASE) +
-    1.5 * CHICANE_X * W * Math.cos(3 * a - CHICANE_PHASE)
-  );
+  const eps = 0.5;
+  return (roadX(s + eps) - roadX(s - eps)) / (2 * eps);
 }
 
-/** Analytic dz/ds; periodic with period CIRCUIT_LENGTH. */
 export function roadTangentZ(s) {
-  const a = W * wrap(s);
-  return (
-    RING_Z * W * Math.sin(a) +
-    -2 * CHICANE_Z * W * Math.sin(2 * a + CHICANE_PHASE) +
-    -1.5 * CHICANE_Z * W * Math.sin(3 * a - CHICANE_PHASE)
-  );
+  const eps = 0.5;
+  return (roadZ(s + eps) - roadZ(s - eps)) / (2 * eps);
 }
 
 /** Unit tangent in XZ. */
@@ -114,9 +194,8 @@ export function roadPoint(s, offset = 0, out = _point) {
   );
 }
 
-/** Sample index `s`, wrapping into the closed circuit. */
 export function circuitS(s) {
-  return wrap(s);
+  return wrapS(s);
 }
 
 const STRIP_SAMPLES = Math.ceil((ROAD.ahead + ROAD.behind) / ROAD.step) + 1;
@@ -232,10 +311,13 @@ export const ROAD_COLORS = {
 };
 
 export function createRoad(scene) {
+  let map = activeMap;
   const asphaltGeo = makeStripGeometry();
   const edgeLeftGeo = makeStripGeometry();
   const edgeRightGeo = makeStripGeometry();
   const dashGeo = makeDashGeometry();
+  const choiceGeoL = makeDashGeometry();
+  const choiceGeoR = makeDashGeometry();
 
   const asphalt = new THREE.Mesh(
     asphaltGeo,
@@ -251,6 +333,12 @@ export function createRoad(scene) {
     dashGeo,
     new THREE.MeshBasicMaterial({ color: ROAD_COLORS.dash, toneMapped: false }),
   );
+  const choiceMat = new THREE.MeshBasicMaterial({ color: 0xff8fab, toneMapped: false, transparent: true, opacity: 0.95 });
+  const choiceL = new THREE.Mesh(choiceGeoL, choiceMat.clone());
+  const choiceR = new THREE.Mesh(choiceGeoR, choiceMat.clone());
+  choiceL.material.color.setHex(0x7cf3ff);
+  choiceR.material.color.setHex(0xffd166);
+  for (const m of [choiceL, choiceR]) { m.position.y = 0.018; m.frustumCulled = false; scene.add(m); }
 
   for (const mesh of [asphalt, edgeLeft, edgeRight, dashes]) {
     mesh.frustumCulled = false;
@@ -260,7 +348,6 @@ export function createRoad(scene) {
   let lastChunk = NaN;
 
   function update(s) {
-    // Rebuild only at chunk boundary using chunk-quantized chunkS; deterministic.
     const chunkS = Math.floor(((s - ROAD.behind) / ROAD.step)) * ROAD.step;
     if (chunkS === lastChunk) return;
     lastChunk = chunkS;
@@ -282,6 +369,52 @@ export function createRoad(scene) {
     }
     dashGeo.setDrawRange(0, count * 6);
     dashGeo.attributes.position.needsUpdate = true;
+
+    const lPos = choiceGeoL.attributes.position.array;
+    const rPos = choiceGeoR.attributes.position.array;
+    let lc = 0;
+    let rc = 0;
+    const branches = map?.branches || [];
+    for (const b of branches) {
+      const start = b.center - b.len * 0.45;
+      const end = b.center + b.len * 0.45;
+      for (let ss = start; ss < end && lc < DASH_SLOTS && rc < DASH_SLOTS; ss += 10) {
+        const t = (ss - start) / Math.max(1, end - start);
+        const wig = Math.sin(t * Math.PI) * b.amp * 0.55;
+        const off = b.side * (1.2 + wig);
+        const len = 4.2;
+        const sA = ss;
+        const sB = ss + len;
+        if (sB < base - 10 || sA > windowEnd + 10) continue;
+        const txA = roadSlope(sA), tzA = roadTangentZ(sA), invA = 1 / Math.hypot(txA, tzA), nxA = -tzA * invA, nzA = txA * invA;
+        const txB = roadSlope(sB), tzB = roadTangentZ(sB), invB = 1 / Math.hypot(txB, tzB), nxB = -tzB * invB, nzB = txB * invB;
+        const cxA = roadX(sA) + nxA * off, czA = roadZ(sA) + nzA * off;
+        const cxB = roadX(sB) + nxB * off, czB = roadZ(sB) + nzB * off;
+        const opp = -off * 0.55;
+        const oxA = roadX(sA) + nxA * opp, ozA = roadZ(sA) + nzA * opp;
+        const oxB = roadX(sB) + nxB * opp, ozB = roadZ(sB) + nzB * opp;
+        const targetPos = off > 0 ? rPos : lPos;
+        const idx = off > 0 ? rc++ : lc++;
+        const o = idx * 12;
+        targetPos[o] = cxA - nxA * 0.22; targetPos[o + 1] = 0.03; targetPos[o + 2] = czA - nzA * 0.22;
+        targetPos[o + 3] = cxA + nxA * 0.22; targetPos[o + 4] = 0.03; targetPos[o + 5] = czA + nzA * 0.22;
+        targetPos[o + 6] = cxB - nxB * 0.22; targetPos[o + 7] = 0.03; targetPos[o + 8] = czB - nzB * 0.22;
+        targetPos[o + 9] = cxB + nxB * 0.22; targetPos[o + 10] = 0.03; targetPos[o + 11] = czB + nzB * 0.22;
+        const hintPos = off > 0 ? lPos : rPos;
+        const hidx = off > 0 ? lc++ : rc++;
+        if (hidx < DASH_SLOTS) {
+          const ho = hidx * 12;
+          hintPos[ho] = oxA - nxA * 0.14; hintPos[ho + 1] = 0.028; hintPos[ho + 2] = ozA - nzA * 0.14;
+          hintPos[ho + 3] = oxA + nxA * 0.14; hintPos[ho + 4] = 0.028; hintPos[ho + 5] = ozA + nzA * 0.14;
+          hintPos[ho + 6] = oxB - nxB * 0.14; hintPos[ho + 7] = 0.028; hintPos[ho + 8] = ozB - nzB * 0.14;
+          hintPos[ho + 9] = oxB + nxB * 0.14; hintPos[ho + 10] = 0.028; hintPos[ho + 11] = ozB + nzB * 0.14;
+        }
+      }
+    }
+    choiceGeoL.setDrawRange(0, lc * 6);
+    choiceGeoR.setDrawRange(0, rc * 6);
+    choiceGeoL.attributes.position.needsUpdate = true;
+    choiceGeoR.attributes.position.needsUpdate = true;
   }
 
   function setMode(mode) {
@@ -291,12 +424,19 @@ export function createRoad(scene) {
     dashes.material.color.setHex(dusk ? ROAD_COLORS.duskDash : ROAD_COLORS.dash);
   }
 
-  function reset() {
+  function setMap(nextMap) {
+    map = setActiveMapConfig(nextMap);
+    lastChunk = NaN;
+    update(0);
+  }
+
+  function reset(nextMap) {
+    if (nextMap) map = setActiveMapConfig(nextMap);
     lastChunk = NaN;
     update(0);
   }
 
   update(0);
 
-  return { update, reset, setMode, get chunkS() { return lastChunk; } };
+  return { update, reset, setMode, setMap, get chunkS() { return lastChunk; }, get map() { return map; } };
 }
