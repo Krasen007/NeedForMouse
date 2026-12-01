@@ -441,12 +441,7 @@ function populateSwatches(container, requireUnlock = true) {
       e.stopPropagation();
       if (requireUnlock && !state.unlockPaint) return;
       paintIndex = idx;
-      // In garage mode: change all garage cars' colors; otherwise update main car
-      if (state.waitingNextMap) {
-        setAllGarageCarsPaint(CAR_PAINTS[paintIndex]);
-      } else {
-        car.setPaint(CAR_PAINTS[paintIndex]);
-      }
+      car.setPaint(CAR_PAINTS[paintIndex]);
       audio.sparkle();
       syncSwatchActive();
     });
@@ -500,15 +495,10 @@ function populateVariants(container, requireUnlock = true) {
       e.stopPropagation();
       if (requireUnlock && !state.unlockPaint) return;
       variantIndex = idx;
-      // In garage mode: move camera to that car; otherwise recreate the main car
-      if (state.waitingNextMap && garageCars[idx]) {
-        moveGarageCameraTo(idx);
-      } else {
-        scene.remove(car.group);
-        car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant: CAR_VARIANTS[variantIndex] });
-        car.setHat(CAR_HATS[hatIndex]);
-        car.setMode(mode);
-      }
+      scene.remove(car.group);
+      car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant: CAR_VARIANTS[variantIndex] });
+      car.setHat(CAR_HATS[hatIndex]);
+      car.setMode(mode);
       audio.sparkle();
       syncVariantActive();
       syncSwatchActive();
@@ -954,45 +944,28 @@ function tick(now) {
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
   const curveDrift = clamp((roadYaw(presented.s + 4) - roadYaw(presented.s)) * 0.35, -0.18, 0.18);
   if (state.waitingNextMap) {
-    // Garage mode: show all cars side by side with different colors.
-    // Camera focuses on the selected garage car.
-    if (garageCars.length === 0) createGarageCars();
-
     showcaseAngle += renderDt * 0.35;
-
     const baseYaw = roadYaw(presented.s);
+    // Always show the single player car rotating slowly (after any lap).
+    car.update({
+      x: carPoint.x,
+      z: carPoint.z,
+      yaw: baseYaw + showcaseAngle * 0.5,
+      steer: 0,
+      speed: 0,
+      dt: 0,
+      renderDt,
+      time: presented.time,
+      lateralVelocity: 0,
+      distance: presented.distance,
+      spinDistance: presented.distance,
+      sparkleBoost: 0.15,
+    });
     const camAngle = baseYaw + 0.45;
-    const selected = garageCars[selectedGarageCar];
-    const camX = carPoint.x + (selected ? selected.baseX : 0) - Math.sin(camAngle) * 6.5;
-    const camZ = carPoint.z - Math.cos(camAngle) * 6.5;
-    const lookX = carPoint.x + (selected ? selected.baseX : 0);
-    const lookZ = carPoint.z;
-
-    camera.position.set(camX, 2.15, camZ);
-    camera.lookAt(lookX, 0.95, lookZ);
+    camera.position.set(carPoint.x - Math.sin(camAngle) * 6.5, 2.15, carPoint.z - Math.cos(camAngle) * 6.5);
+    camera.lookAt(carPoint.x, 0.95, carPoint.z);
     camera.fov = FOV;
     camera.updateProjectionMatrix();
-
-    // Update all garage cars with idle animation
-    for (let i = 0; i < garageCars.length; i++) {
-      const gc = garageCars[i];
-      const isSelected = i === selectedGarageCar;
-      const idleYaw = baseYaw + showcaseAngle * (isSelected ? 1 : 0.25);
-      gc.car.update({
-        x: carPoint.x + gc.baseX,
-        z: carPoint.z + Math.sin(showcaseAngle + i) * 0.5,
-        yaw: idleYaw,
-        steer: 0,
-        speed: 0,
-        dt: 0,
-        renderDt,
-        time: presented.time,
-        lateralVelocity: 0,
-        distance: presented.distance,
-        spinDistance: presented.distance,
-        sparkleBoost: isSelected ? 0.15 : 0,
-      });
-    }
   } else {
     car.update({
       x: carPoint.x,

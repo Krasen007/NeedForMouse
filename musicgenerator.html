@@ -297,11 +297,6 @@
   .cell .glyph{font-size:10px;pointer-events:none}
 
   /* ghost dynamic layers */
-  .ghost-hat{background:transparent}
-  .rack-inner.energy-hats .ghost-hat{
-    background:repeating-linear-gradient(45deg,rgba(34,211,238,.18),rgba(34,211,238,.18) 3px,transparent 3px,transparent 6px);
-    border-radius:3px;margin:4px 1px;
-  }
   .rack-inner.energy-chord .on-chord{box-shadow:0 0 0 1px rgba(255,255,255,.5),0 0 12px rgba(167,139,250,.75)}
   .rack-inner.energy-kick .on-kick{box-shadow:0 0 0 1px rgba(255,255,255,.55),0 0 12px rgba(251,113,133,.8)}
 
@@ -452,7 +447,6 @@
       <div class="gates">
         <span class="gate" id="gateChord">+3rd chord</span>
         <span class="gate" id="gateKick">+sub kick</span>
-        <span class="gate" id="gateHats">hats on all</span>
       </div>
     </div>
 
@@ -467,11 +461,12 @@
       <h2>How the Loop Works</h2>
       <ul class="explain">
         <li><span class="b">64</span><span>16th-note steps = 4 bars × 16. The whole thing loops.</span></li>
-        <li><span class="b">Bass</span><span>follows the scale by phrase; jumps +2 degrees when <span class="mono">pick &gt; 0.65</span>.</span></li>
-        <li><span class="b">Chord</span><span>root = scale[(phrase + hash·4) % 6] on accented steps; adds a 5th, then a 3rd at high energy.</span></li>
+        <li><span class="b">Bass</span><span>phrase root + per-seed offset (0–2), then +2 degrees when <span class="mono">pick ≥ 0.5</span>, clamped to the 6-note scale.</span></li>
+        <li><span class="b">Chord</span><span>scale[(phrase + hash·4) % 6] ×2 on accented steps; adds a 5th, then a 3rd at energy &gt; 0.62.</span></li>
+        <li><span class="b">Drums</span><span>kick on step % 4 = 0 or (pick2 &gt; 0.8 at step % 8 = 4); snare on % 4 = 2 or (pick2 &gt; 0.85 at % 8 = 6); hats on odd steps.</span></li>
         <li><span class="b">B3</span><span>is a melodic bridge — C/D/E/B roots with an off-beat pentatonic lead.</span></li>
         <li><span class="b">B4</span><span>steps 10–15 become a tom fill with an ascending lead run.</span></li>
-        <li><span class="b">Speed</span><span>pushes tempo 110→164 BPM and intensity 0.35→1.0, unlocking layers.</span></li>
+        <li><span class="b">Speed</span><span>pushes tempo 110→164 BPM and intensity 0.35→1.0, unlocking the chord 3rd and kick sub.</span></li>
       </ul>
     </div>
   </aside>
@@ -540,6 +535,19 @@ function rockIntensity(speed) {
   return 0.35 + rockSpeedFactor(speed) * 0.65;
 }
 
+/** Create a white-noise buffer for drums (snare/hi-hat) using deterministic hash. */
+function createNoiseBuffer(ctx) {
+  const length = ctx.sampleRate * 0.5;
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let seed = 12345;
+  for (let i = 0; i < length; i++) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    data[i] = (seed / 0x7fffffff) * 2 - 1;
+  }
+  return buffer;
+}
+
 function generateRockPattern(seed = 1) {
   const s = Number.isFinite(seed) ? seed : 1;
   const out = [];
@@ -552,10 +560,20 @@ function generateRockPattern(seed = 1) {
     const isFill = bar === 3 && stepInBar >= 10;
     const phrase = Math.floor(stepInBar / 4);
     const pick = hash(s * 17 + i * 7);
+    const pick2 = hash(s * 53 + i * 13);
 
-    const bass = isBridge
-      ? bridgeRoots[phrase]
-      : ROCK_SCALE[pick < 0.65 ? phrase : Math.min(ROCK_SCALE.length - 1, phrase + 2)];
+    // Bass: vary the scale offset per seed so different maps get different basslines
+    const bassOffset = Math.floor(pick2 * 3); // 0,1,2
+    const bassIdx = isBridge
+      ? phrase
+      : Math.min(ROCK_SCALE.length - 1, phrase + bassOffset + (pick < 0.5 ? 0 : 2));
+    const bass = isBridge ? bridgeRoots[phrase] : ROCK_SCALE[bassIdx];
+
+    // Drum pattern variations per seed (deterministic but different per map)
+    const kickOn = stepInBar % 4 === 0 || (pick2 > 0.8 && stepInBar % 8 === 4);
+    const snareOn = stepInBar % 4 === 2 || (pick2 > 0.85 && stepInBar % 8 === 6);
+    const hatOn = stepInBar % 2 === 1;
+
     const accent = stepInBar % 2 === 0 || pick > 0.7;
     const chordIdx = (phrase + Math.floor(hash(s * 31 + i * 11) * 4)) % ROCK_SCALE.length;
     const chord = accent ? ROCK_SCALE[chordIdx] * 2 : 0;
@@ -569,7 +587,7 @@ function generateRockPattern(seed = 1) {
       lead = leadNotes[Math.floor(hash(s * 43 + i) * leadNotes.length)];
     }
 
-    out.push({ bass, chord, lead, fill: isFill, stepInBar });
+    out.push({ bass, chord, lead, fill: isFill, stepInBar, kickOn, snareOn, hatOn });
   }
   return out;
 }
@@ -584,7 +602,7 @@ function freqToNoteName(freq) {
 }
 
 /** Resolve one generated step into per-lane visual events (mirrors stepRockTrack). */
-function analyzeStep(step, idx) {
+function analyzeStep(step) {
   const lanes = {};
   lanes.bass = step.bass ? { freq: step.bass, name: freqToNoteName(step.bass) } : null;
   lanes.chord = step.chord > 0 ? {
@@ -596,9 +614,9 @@ function analyzeStep(step, idx) {
   lanes.lead = step.lead > 0 ? { freq: step.lead, name: freqToNoteName(step.lead) } : null;
 
   lanes.fill = step.fill ? { freq: 380 - (step.stepInBar - 10) * 42 } : null;
-  lanes.kick = (!step.fill && idx % 4 === 0) ? { freq: 110 } : null;
-  lanes.snare = (!step.fill && idx % 4 === 2) ? { freq: 360 } : null;
-  lanes.hat = idx % 2 === 1 ? { freq: 1320 + (idx % 4) * 110 } : null;
+  lanes.kick = step.kickOn ? { freq: 60 } : null;
+  lanes.snare = step.snareOn ? { freq: 200 } : null;
+  lanes.hat = step.hatOn ? { noise: true } : null;
   return lanes;
 }
 
@@ -658,7 +676,6 @@ if (typeof document !== 'undefined') {
   const statDrive = $('statDrive');
   const gateChord = $('gateChord');
   const gateKick = $('gateKick');
-  const gateHats = $('gateHats');
   const rack = $('rack');
   const rackInner = $('rackInner');
   const playhead = $('playhead');
@@ -689,6 +706,7 @@ if (typeof document !== 'undefined') {
     let timer = null;
     let pattern = [];
     let speed = 18;
+    let noiseBuffer = null;
 
     function ensure() {
       if (ctx) {
@@ -702,6 +720,11 @@ if (typeof document !== 'undefined') {
       master = ctx.createGain();
       master.gain.value = muted ? 0 : MASTER_GAIN;
       master.connect(ctx.destination);
+
+      // Create noise buffer once for drums (guard for mock contexts)
+      if (typeof ctx.createBuffer === 'function') {
+        noiseBuffer = createNoiseBuffer(ctx);
+      }
       return true;
     }
 
@@ -723,41 +746,61 @@ if (typeof document !== 'undefined') {
 
     const mutedLane = (id) => state.laneMuted.has(id);
 
-    function scheduleStep(step, idx, when, energy) {
+    /** Play a short burst of filtered white noise (for snare/hi-hat). */
+    function noiseBurst(when, duration, volume) {
+      if (!ctx || !master || !noiseBuffer) return;
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'highpass';
+      bp.frequency.value = 3000;
+      const gain = ctx.createGain();
+      const v = Math.min(volume, 0.18);
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.linearRampToValueAtTime(v, when + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+      noise.connect(bp);
+      bp.connect(gain);
+      gain.connect(master);
+      noise.start(when);
+      noise.stop(when + duration + 0.05);
+    }
+
+    function scheduleStep(step, when, energy) {
       if (!step) return;
       const drive = 0.85 + energy * 0.25;
       // Driving rock bassline
       if (!mutedLane('bass')) tone(step.bass, when, 0.17, 'triangle', 0.14 * drive);
-      // Electric power-chord fifths
+      // Electric power-chord fifths (root + 5th)
       if (step.chord > 0 && !mutedLane('chord')) {
         tone(step.chord, when, 0.18, 'square', 0.085 * drive);
         tone(step.chord * 1.498, when, 0.18, 'triangle', 0.09 * drive);
         if (energy > 0.62) tone(step.chord * 1.25, when, 0.14, 'triangle', 0.035 + energy * 0.03);
       }
-      // Melodic bridge / fill lead
+      // Melodic bridge arpeggio & turnaround lead fill notes
       if (step.lead > 0 && !mutedLane('lead')) {
         tone(step.lead, when, 0.15, 'triangle', 0.095 * drive);
       }
-      // Drums
-      if (step.fill) {
-        if (!mutedLane('fill')) {
-          const tomFreq = 380 - (step.stepInBar - 10) * 42;
-          tone(tomFreq, when, 0.09, 'triangle', 0.12 * drive);
-          tone(tomFreq * 0.6, when, 0.08, 'sine', 0.11 * drive);
-        }
-      } else if (idx % 4 === 0) {
-        if (!mutedLane('kick')) {
-          tone(110, when, 0.1, 'sine', 0.16 * drive);
-          if (energy > 0.72) tone(80, when, 0.06, 'sine', 0.1 * energy);
-        }
-      } else if (idx % 4 === 2) {
-        if (!mutedLane('snare')) {
-          tone(360, when, 0.08, 'square', 0.07 * drive);
-          tone(220, when, 0.09, 'triangle', 0.08 * drive);
-        }
+      // Tom/snare drum fill at end of bar 4
+      if (step.fill && !mutedLane('fill')) {
+        const tomFreq = 380 - (step.stepInBar - 10) * 42;
+        tone(tomFreq, when, 0.09, 'triangle', 0.12 * drive);
+        tone(tomFreq * 0.6, when, 0.08, 'sine', 0.11 * drive);
       }
-      if ((idx % 2 === 1 || energy > 0.82) && !mutedLane('hat')) {
-        tone(1320 + (idx % 4) * 110, when, 0.035, 'triangle', 0.008 + energy * 0.012);
+      // Drums driven by pattern flags (kickOn/snareOn/hatOn vary per seed)
+      if (step.kickOn && !mutedLane('kick')) {
+        // Punchy kick: low sine with quick decay, louder
+        tone(60, when, 0.12, 'sine', 0.22 * drive);
+        if (energy > 0.7) tone(45, when + 0.03, 0.08, 'sine', 0.12 * drive);
+      }
+      if (step.snareOn && !mutedLane('snare')) {
+        // Snare: noise burst + short tone snap
+        noiseBurst(when, 0.1, 0.14 * drive);
+        tone(200, when, 0.05, 'square', 0.09 * drive);
+      }
+      if (step.hatOn && !mutedLane('hat')) {
+        // Hi-hat: short noise tick, audible volume
+        noiseBurst(when, 0.035, 0.06 + energy * 0.04);
       }
     }
 
@@ -770,7 +813,7 @@ if (typeof document !== 'undefined') {
       while (nextBeatTime < now + 0.22) {
         const idx = beatStep % 64;
         scheduled.push({ index: idx, time: nextBeatTime });
-        scheduleStep(pattern[idx], idx, nextBeatTime, energy);
+        scheduleStep(pattern[idx], nextBeatTime, energy);
         nextBeatTime += beatDuration;
         beatStep++;
       }
@@ -831,11 +874,11 @@ if (typeof document !== 'undefined') {
         if (lane.id === 'fill') {
           cell.title = `Tom fill · ${Math.round(event.freq)} Hz (step ${step.stepInBar + 1} of bar 4)`;
         } else if (lane.id === 'kick') {
-          cell.title = 'Kick — 110 Hz sine (+80 Hz sub when energy > 0.72)';
+          cell.title = 'Kick — 60 Hz sine (+45 Hz sub when energy > 0.7)';
         } else if (lane.id === 'snare') {
-          cell.title = 'Snare — 360 Hz square + 220 Hz triangle';
+          cell.title = 'Snare — high-passed noise burst + 200 Hz square snap';
         } else if (lane.id === 'hat') {
-          cell.title = `Hi-hat — ${event.freq} Hz triangle`;
+          cell.title = 'Hi-hat — short high-passed noise tick';
         }
       } else {
         cell.innerHTML = `<span class="note">${event.name}</span>`;
@@ -847,10 +890,6 @@ if (typeof document !== 'undefined') {
           cell.title = `Lead ${event.name} · ${event.freq.toFixed(2)} Hz`;
         }
       }
-    } else if (lane.id === 'hat' && idx % 2 === 0) {
-      // ghost slot: gets a hat only when energy > 0.82
-      cell.classList.add('ghost-hat');
-      cell.title = 'Extra hat when energy > 0.82';
     }
     return cell;
   }
@@ -912,7 +951,7 @@ if (typeof document !== 'undefined') {
 
       for (let i = 0; i < 64; i++) {
         const step = state.pattern[i];
-        const events = analyzeStep(step, i);
+        const events = analyzeStep(step);
         const cell = cellFor(lane, i, events[lane.id], step);
         cell.addEventListener('mouseenter', () => { state.hoverStep = i; updateInspector(i); });
         laneSteps.appendChild(cell);
@@ -999,6 +1038,7 @@ if (typeof document !== 'undefined') {
     const sib = i % 16;
     const phrase = Math.floor(sib / 4);
     const pick = hash(state.seed * 17 + i * 7);
+    const pick2 = hash(state.seed * 53 + i * 13);
     const chordH = hash(state.seed * 31 + i * 11);
     const accent = sib % 2 === 0 || pick > 0.7;
     const chordIdx = (phrase + Math.floor(chordH * 4)) % ROCK_SCALE.length;
@@ -1006,13 +1046,17 @@ if (typeof document !== 'undefined') {
     const isBridge = bar === 3;
     const isFill = bar === 4 && sib >= 10;
 
+    const bassOffset = Math.floor(pick2 * 3);
+    const stepUp = pick < 0.5 ? 0 : 2;
+    const rawBassIdx = phrase + bassOffset + stepUp;
+    const bassIdx = Math.min(ROCK_SCALE.length - 1, rawBassIdx);
+
     let bassWhy;
     if (isBridge) {
       bassWhy = `bridge root degree ${phrase} (C/D/E/B)`;
-    } else if (pick < 0.65) {
-      bassWhy = `pick &lt; 0.65 → phrase root degree ${phrase}`;
     } else {
-      bassWhy = `pick ≥ 0.65 → jump +2 (degree ${Math.min(ROCK_SCALE.length - 1, phrase + 2)})`;
+      bassWhy = `phrase ${phrase} + offset ${bassOffset} + ${stepUp} (pick ${pick < 0.5 ? '<' : '≥'} 0.5)` +
+        (rawBassIdx > bassIdx ? ' → clamped to degree 5' : ` → degree ${bassIdx}`);
     }
 
     let leadWhy = '—';
@@ -1022,11 +1066,13 @@ if (typeof document !== 'undefined') {
 
     const drums = [];
     if (step.fill) drums.push('Tom fill');
-    else if (i % 4 === 0) drums.push('Kick');
-    else if (i % 4 === 2) drums.push('Snare');
-    if (i % 2 === 1 || energy > 0.82) drums.push('Hat');
+    if (step.kickOn) drums.push('Kick 60 Hz');
+    if (step.snareOn) drums.push('Snare noise');
+    if (step.hatOn) drums.push('Hat tick');
 
-    const chordName = step.chord > 0 ? freqToNoteName(step.chord) : '—';
+    const drumFlags =
+      `kick ${step.kickOn ? 'on' : 'off'} · snare ${step.snareOn ? 'on' : 'off'} · hat ${step.hatOn ? 'on' : 'off'}`;
+
     const chordDetail = step.chord > 0
       ? `${freqToNoteName(step.chord)} + ${freqToNoteName(step.chord * 1.498)}` +
         (energy > 0.62 ? ` + ${freqToNoteName(step.chord * 1.25)}` : '')
@@ -1039,12 +1085,14 @@ if (typeof document !== 'undefined') {
          <span class="pill ${accent ? 'yes' : 'no'}">${accent ? 'accent' : 'ghost'}</span>
        </div>` +
       decisionRow('pick = hash(seed·17 + ' + i + '·7)', pick.toFixed(4)) +
+      decisionRow('pick2 = hash(seed·53 + ' + i + '·13)', pick2.toFixed(4)) +
       decisionRow('chordHash = hash(seed·31 + ' + i + '·11)', chordH.toFixed(4)) +
       decisionRow('Bass', (step.bass ? freqToNoteName(step.bass) : '—') + ' <span class="sub">(' + bassWhy + ')</span>') +
       decisionRow('Chord root', chordDetail) +
       decisionRow('Chord degree', step.chord > 0 ? `[${chordIdx}] = ${freqToNoteName(ROCK_SCALE[chordIdx])} ×2` : '—') +
       decisionRow('Lead', (step.lead ? freqToNoteName(step.lead) : '—') + ' <span class="sub">(' + leadWhy + ')</span>') +
       decisionRow('Drums', drums.length ? drums.join(' · ') : '—') +
+      decisionRow('Drum flags', drumFlags) +
       (isBridge ? '<div class="muted-note" style="margin-top:8px;color:#c9b6ff">Bar 3 is the melodic bridge: bass follows C–D–E–B roots.</div>' : '') +
       (isFill ? '<div class="muted-note" style="margin-top:8px;color:#ff9ecf">Bar 4 fill: toms descend in pitch while the lead climbs the pentatonic.</div>' : '');
   }
@@ -1076,12 +1124,10 @@ if (typeof document !== 'undefined') {
     speedRange.style.setProperty('--pct', pct + '%');
 
     gateChord.classList.toggle('on', energy > 0.62);
-    gateKick.classList.toggle('on', energy > 0.72);
-    gateHats.classList.toggle('on', energy > 0.82);
+    gateKick.classList.toggle('on', energy > 0.7);
 
     rackInner.classList.toggle('energy-chord', energy > 0.62);
-    rackInner.classList.toggle('energy-kick', energy > 0.72);
-    rackInner.classList.toggle('energy-hats', energy > 0.82);
+    rackInner.classList.toggle('energy-kick', energy > 0.7);
   }
 
   function setSpeed(speed, fromSlider) {

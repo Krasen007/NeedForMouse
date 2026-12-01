@@ -96,3 +96,14 @@ extract the music logic from the game, and create a GUI where i can visually vie
 ---
 [User Request]:
 fix the rock soundtrack: bass beat varies per seed, kick is punchy and audible, snare has noise burst snap, hi-hat is clearly audible with noise ticks
+
+---
+[User Request]:
+it seems there is a memory leak as the game crashes after playing for few levels, also the rotating car is no longer visible after the level 1 is finished
+[just fix the rotating car do not try browsers]
+---
+[User Request]:
+extract the music logic from the game, and create a GUI where i can visually view how the random loop is working, similar to FL studio, save this into a musicgenerator.html file, this is already done, but i have modified the code in the app and now the musicgenerator file is stale
+---
+[User Request]:
+after lap 2 the car is not drawn again
