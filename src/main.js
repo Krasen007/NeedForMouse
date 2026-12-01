@@ -155,6 +155,8 @@ const road = createRoad(scene);
 const world = createWorld(scene);
 let car = createCar(scene, { detail: 'player' });
 const audio = createAudio();
+const TURBO_SPEED_KMH = 350;
+const TURBO_SPEED = TURBO_SPEED_KMH / 3.6;
 
 /* ---------------- garage: multiple cars side by side ---------------- */
 let garageCars = [];      // { car, variant, paint, baseX }
@@ -163,25 +165,31 @@ let selectedGarageCar = 0;
 function createGarageCars() {
   // Clean up any previous garage cars
   for (const gc of garageCars) {
-    if (gc.car && gc.car.group) scene.remove(gc.car.group);
+    if (gc.car !== car && gc.car?.group) scene.remove(gc.car.group);
   }
   garageCars = [];
   if (!CAR_VARIANTS || CAR_VARIANTS.length === 0) return;
 
-  const spacing = 7;
+  const spacing = 6.5;
   const startX = -spacing * (CAR_VARIANTS.length - 1) / 2;
   selectedGarageCar = clamp(variantIndex, 0, CAR_VARIANTS.length - 1);
+  showcaseFocusActive = false;
+  showcaseCameraDistance = 0;
 
   CAR_VARIANTS.forEach((variant, idx) => {
     const paint = CAR_PAINTS[(idx + paintIndex - selectedGarageCar + CAR_PAINTS.length) % CAR_PAINTS.length];
-    const gc = createCar(scene, { detail: 'player', paint, variant });
-    gc.car.setHat(CAR_HATS[hatIndex]);
-    gc.car.setMode(mode);
+    const previewCar = idx === selectedGarageCar
+      ? car
+      : createCar(scene, { detail: 'player', paint, variant });
+    previewCar.setPaint(paint);
+    previewCar.setHat(CAR_HATS[hatIndex]);
+    previewCar.setMode(mode);
+    previewCar.group.visible = true;
     garageCars.push({
-      car: gc.car,
+      car: previewCar,
       variant,
       paint,
-      baseX: startX + idx * spacing,
+      baseX: -(startX + idx * spacing),
     });
   });
   selectedGarageCar = clamp(selectedGarageCar, 0, garageCars.length - 1);
@@ -189,27 +197,26 @@ function createGarageCars() {
   syncSwatchActive();
 }
 
-function selectGarageCar(idx) {
-  selectedGarageCar = clamp(idx, 0, Math.max(0, garageCars.length - 1));
+function selectGarageCar(variant) {
+  const index = garageCars.findIndex((preview) => preview.variant === variant);
+  if (index < 0) throw new Error(`Garage preview for ${variant} is unavailable`);
+  selectedGarageCar = index;
+  showcaseAngle = 0;
+  showcaseFocusActive = true;
   const gc = garageCars[selectedGarageCar];
-  if (gc) {
-    variantIndex = CAR_VARIANTS.indexOf(gc.variant);
-    paintIndex = CAR_PAINTS.indexOf(gc.paint);
-    if (variantIndex < 0) variantIndex = 0;
-    if (paintIndex < 0) paintIndex = 0;
-    syncVariantActive();
-    syncSwatchActive();
-  }
+  variantIndex = CAR_VARIANTS.indexOf(gc.variant);
+  paintIndex = Math.max(0, CAR_PAINTS.indexOf(gc.paint));
+  syncVariantActive();
+  syncSwatchActive();
 }
 
-function setAllGarageCarsPaint(paintHex) {
+function setSelectedGarageCarPaint(paintHex) {
   paintIndex = CAR_PAINTS.indexOf(paintHex);
   if (paintIndex < 0) paintIndex = 0;
-  for (let i = 0; i < garageCars.length; i++) {
-    const paint = CAR_PAINTS[(i + paintIndex - selectedGarageCar + CAR_PAINTS.length) % CAR_PAINTS.length];
-    garageCars[i].car.setPaint(paint);
-    garageCars[i].paint = paint;
-  }
+  const selected = garageCars[selectedGarageCar];
+  if (!selected) throw new Error('Selected garage car is unavailable');
+  selected.car.setPaint(paintHex);
+  selected.paint = paintHex;
   syncSwatchActive();
 }
 
@@ -476,8 +483,8 @@ function populateSwatches(container, requireUnlock = true) {
     isLocked: () => requireUnlock && !state.unlockPaint,
     onSelect: (paint, index) => {
       paintIndex = index;
-      car.setPaint(paint);
-      if (garageCars.length) setAllGarageCarsPaint(paint);
+      if (garageCars.length) setSelectedGarageCarPaint(paint);
+      else car.setPaint(paint);
       audio.sparkle();
       syncSwatchActive();
     },
@@ -520,14 +527,16 @@ function populateVariants(container, requireUnlock = true) {
     labelFor: (variant) => `Model ${variant}`,
     contentFor: (variant) => icons[variant] || '',
     isLocked: () => requireUnlock && !state.unlockPaint,
-    onSelect: (variant, index) => {
-      if (garageCars.length) selectGarageCar(index);
-      else variantIndex = index;
-      scene.remove(car.group);
-      car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant });
-      car.setHat(CAR_HATS[hatIndex]);
-      car.setMode(mode);
-      car.group.visible = garageCars.length === 0;
+    onSelect: (variant) => {
+      if (garageCars.length) {
+        selectGarageCar(variant);
+      } else {
+        variantIndex = CAR_VARIANTS.indexOf(variant);
+        scene.remove(car.group);
+        car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant });
+        car.setHat(CAR_HATS[hatIndex]);
+        car.setMode(mode);
+      }
       audio.sparkle();
       syncVariantActive();
       syncSwatchActive();
@@ -536,8 +545,9 @@ function populateVariants(container, requireUnlock = true) {
 }
 
 function syncVariantActive() {
+  const selectedVariant = CAR_VARIANTS[variantIndex];
   garageVariantsEl.querySelectorAll('.variant-btn').forEach((el, i) => {
-    el.classList.toggle('active', i === variantIndex);
+    el.classList.toggle('active', CAR_VARIANTS[i] === selectedVariant);
   });
 }
 
@@ -550,10 +560,40 @@ function buildPickers() {
 }
 buildPickers();
 
+let showcaseSceneState = null;
+
+function setShowcaseScene(active) {
+  if (active) {
+    if (showcaseSceneState) return;
+    const retainedCars = new Set([car.group, ...garageCars.map(({ car: previewCar }) => previewCar.group)]);
+    const hiddenObjects = scene.children
+      .filter((object) => !object.isLight && !retainedCars.has(object))
+      .map((object) => [object, object.visible]);
+    showcaseSceneState = {
+      hiddenObjects,
+      background: scene.background,
+      fog: scene.fog,
+    };
+    for (const [object] of hiddenObjects) object.visible = false;
+    scene.background = new THREE.Color(mode === 'dusk' ? '#140f2d' : '#8be0fc');
+    scene.fog = null;
+    return;
+  }
+  if (!showcaseSceneState) return;
+  for (const [object, visible] of showcaseSceneState.hiddenObjects) object.visible = visible;
+  scene.background = showcaseSceneState.background;
+  scene.fog = showcaseSceneState.fog;
+  showcaseSceneState = null;
+}
+
 let showcaseAngle = 0;
+let showcaseCameraX = 0;
+let showcaseCameraDistance = 0;
+let showcaseFocusActive = false;
 
 function continueFromStageMenu() {
   if (!state.waitingNextMap) return;
+  setShowcaseScene(false);
   state.waitingNextMap = false;
   stageMenuEl.classList.add('hidden');
   stageMenuEl.classList.remove('garage-mode');
@@ -581,6 +621,7 @@ nextMapBtn.addEventListener('click', (e) => {
 });
 
 function exitGame() {
+  setShowcaseScene(false);
   state.started = false;
   state.waitingNextMap = false;
   state.exited = true;
@@ -591,7 +632,7 @@ function exitGame() {
   stageMenuEl.classList.remove('garage-mode');
   // Clean up garage cars
   for (const gc of garageCars) {
-    if (gc.car && gc.car.group) scene.remove(gc.car.group);
+    if (gc.car !== car && gc.car?.group) scene.remove(gc.car.group);
   }
   garageCars = [];
   selectedGarageCar = 0;
@@ -668,8 +709,9 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.code === 'KeyP' && !event.repeat) {
     event.preventDefault();
-    state.turbo = true;
-    audio.horn('toot');
+    if (!state.started || state.waitingNextMap || isCountdownBlocking(countdown)) return;
+    state.turbo = !state.turbo;
+    if (state.turbo) audio.horn('toot');
     return;
   }
   if (event.key.startsWith('Arrow')) event.preventDefault();
@@ -734,6 +776,7 @@ function resetRunState() {
   sim = createSimState();
   prev = snapshot(sim);
   curr = snapshot(sim);
+  state.turbo = false;
   state.s = 0;
   state.offset = 0;
   state.steer = 0;
@@ -852,15 +895,12 @@ let curr = snapshot(sim);
       world.update(curr.s || 0, curr.time || 0);
       return;
     }
-    sim = stepSim(sim, dt, { u: input.u(), keyTarget: input.keyTarget() });
+    sim = stepSim(sim, dt, {
+      u: input.u(),
+      keyTarget: input.keyTarget(),
+      speedOverride: state.turbo ? TURBO_SPEED : undefined,
+    });
     curr = snapshot(sim);
-
-    // Hidden turbo: press "P" to blast at 300 km/h (83.33 m/s) to finish faster.
-    if (state.turbo) {
-      const turboSpeed = 300 / 3.6; // 300 km/h in m/s
-      curr.speed = turboSpeed;
-      curr.s = prev.s + turboSpeed * dt;
-    }
 
     const lapNow = Math.floor((Number.isFinite(curr.s) ? curr.s : 0) / CIRCUIT_LENGTH);
     state.laps = lapNow;
@@ -982,17 +1022,22 @@ function tick(now) {
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
   const curveDrift = clamp((roadYaw(presented.s + 4) - roadYaw(presented.s)) * 0.35, -0.18, 0.18);
   if (state.waitingNextMap) {
+    setShowcaseScene(true);
     audio.setShowcase(true);
     showcaseAngle += renderDt * 0.35;
     const baseYaw = roadYaw(presented.s);
     camera.fov = FOV;
     camera.updateProjectionMatrix();
     if (garageCars.length) {
-      for (const gc of garageCars) {
+      const selectedVariant = CAR_VARIANTS[variantIndex];
+      const selectedCar = garageCars.find((preview) => preview.variant === selectedVariant);
+      if (!selectedCar) throw new Error(`Garage preview for ${selectedVariant} is unavailable`);
+      for (let i = 0; i < garageCars.length; i++) {
+        const gc = garageCars[i];
         gc.car.update({
           x: gc.baseX,
           z: 0,
-          yaw: showcaseAngle * 0.5,
+          yaw: gc.variant === selectedVariant ? showcaseAngle * 0.5 : 0,
           steer: 0,
           speed: 0,
           dt: 0,
@@ -1001,18 +1046,29 @@ function tick(now) {
           lateralVelocity: 0,
           distance: 0,
           spinDistance: 0,
-          sparkleBoost: 0.15,
         });
       }
-      const firstX = garageCars[0].baseX;
-      const lastX = garageCars[garageCars.length - 1].baseX;
-      const lineupWidth = Math.abs(lastX - firstX) + CAR.width + 2.5;
-      const viewDistance = Math.max(
-        12,
-        lineupWidth / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect()),
+      const horizontalHalfFov = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect();
+      const lineupWidth = Math.abs(garageCars[garageCars.length - 1].baseX - garageCars[0].baseX) + CAR.width + 2.5;
+      const fitDistance = Math.max(12, lineupWidth * 1.25 / (2 * horizontalHalfFov));
+      const targetDistance = showcaseFocusActive
+        ? Math.max(6, CAR.length * 1.35 / (2 * horizontalHalfFov))
+        : fitDistance;
+      const targetX = showcaseFocusActive ? selectedCar.baseX : 0;
+      const blend = 1 - Math.exp(-renderDt * 4);
+      if (showcaseCameraDistance === 0) {
+        showcaseCameraX = targetX;
+        showcaseCameraDistance = targetDistance;
+      } else {
+        showcaseCameraX += (targetX - showcaseCameraX) * blend;
+        showcaseCameraDistance += (targetDistance - showcaseCameraDistance) * blend;
+      }
+      camera.position.set(
+        showcaseCameraX,
+        Math.max(2.6, showcaseCameraDistance * 0.22),
+        -showcaseCameraDistance,
       );
-      camera.position.set(0, Math.max(3.2, viewDistance * 0.22), -viewDistance);
-      camera.lookAt(0, 0.95, 0);
+      camera.lookAt(showcaseCameraX, 0.95, 0);
     } else {
       car.update({
         x: carPoint.x,
@@ -1026,7 +1082,6 @@ function tick(now) {
         lateralVelocity: 0,
         distance: presented.distance,
         spinDistance: presented.distance,
-        sparkleBoost: 0.15,
       });
       const camAngle = baseYaw + 0.45;
       camera.position.set(carPoint.x - Math.sin(camAngle) * 6.5, 2.15, carPoint.z - Math.cos(camAngle) * 6.5);
@@ -1075,6 +1130,11 @@ function tick(now) {
 
   if (state.started && race.phase === 'finished' && !finishedShown) {
     finishedShown = true;
+    state.turbo = false;
+    state.speed = 0;
+    sim.speed = 0;
+    prev.speed = 0;
+    curr.speed = 0;
     state.totalLaps = (Number.isFinite(state.totalLaps) ? state.totalLaps : 0) + 1;
     if (state.totalLaps >= 2) state.unlockPaint = true;
     if (state.totalLaps >= 4) state.unlockCustomize = true;
@@ -1096,7 +1156,6 @@ function tick(now) {
     const showCustomGarage = state.totalLaps >= 4 && state.totalLaps % 2 === 0;
     const showAnyGarage = showPaintGarage || showVariantGarage || showCustomGarage;
     if (state.totalLaps >= 4) {
-      car.group.visible = false;
       createGarageCars();
     }
     stageMenuEl.classList.toggle('garage-mode', showAnyGarage);

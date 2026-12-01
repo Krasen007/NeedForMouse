@@ -44,6 +44,19 @@ test('stepSim dt=0 is a no-op for advancement', () => {
   assert.ok(Number.isFinite(out.offset));
 });
 
+test('speed override integrates 350 km/h and resumes default simulation speed cleanly', () => {
+  const turboSpeed = 350 / 3.6;
+  const boosted = stepSim(createSimState(), FIXED_DT, { speedOverride: turboSpeed });
+  assert.equal(boosted.speed, turboSpeed);
+  assert.equal(boosted.s, turboSpeed * FIXED_DT);
+  assert.equal(boosted.distance, boosted.s);
+
+  const resumed = stepSim(boosted, FIXED_DT);
+  assert.ok(resumed.speed < turboSpeed);
+  assert.ok(resumed.s > boosted.s);
+  assert.ok(resumed.s - boosted.s < turboSpeed * FIXED_DT);
+});
+
 test('stepSim never produces NaN and clamps offset', () => {
   let s = createSimState();
   for (let i = 0; i < 600; i++) s = stepSim(s, FIXED_DT, { u: 1 });

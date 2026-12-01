@@ -57,7 +57,8 @@ function finiteOr(v, fallback = 0) {
 
 /**
  * Advance state by one fixed step. Pure: returns a new state object.
- * `input.u` in [-1,1]; `input.keyTarget` in {-1,0,1}. No failure, no score loss.
+ * `input.u` in [-1,1]; `input.keyTarget` in {-1,0,1}; optional speedOverride in m/s.
+ * No failure, no score loss.
  */
 export function stepSim(state, dt, input = {}) {
   const h = finiteOr(dt, FIXED_DT);
@@ -110,7 +111,10 @@ export function stepSim(state, dt, input = {}) {
 
   const time = finiteOr(state.time, 0) + safeDt;
   const shortcutBoost = typeof isOnShortcut === 'function' && isOnShortcut(finiteOr(state.s, 0), offset) ? 1.45 : 1;
-  const speed = (SPEED_BASE + Math.sin(time * 0.35) * SPEED_VARIATION) * shortcutBoost;
+  const defaultSpeed = (SPEED_BASE + Math.sin(time * 0.35) * SPEED_VARIATION) * shortcutBoost;
+  const speed = Number.isFinite(input.speedOverride) && input.speedOverride >= 0
+    ? input.speedOverride
+    : defaultSpeed;
   const advance = speed * safeDt;
 
   return {

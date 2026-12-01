@@ -13,8 +13,8 @@ const FILTER_Q = 0.7; // lower Q than before
 const FILTER_BASE = 320;
 const FILTER_SPAN = 6;
 const ROCK_SCALE = [82.41, 98.0, 110.0, 123.47, 146.83, 164.81];
-export const ROCK_BPM_BASE = 110;
-export const ROCK_BPM_MAX = 164;
+export const ROCK_BPM_BASE = 55;
+export const ROCK_BPM_MAX = 110;
 export const ROCK_TEMPO_FULL_SPEED = 42;
 
 function rockSpeedFactor(speed) {
@@ -258,7 +258,7 @@ export function createAudio() {
   function playSlowTheme(now) {
     if (!ctx || !master || muted) return;
     if (slowThemeNextTime < now - 0.5) slowThemeNextTime = now;
-    const beatDuration = 1.5; // slow, relaxed pace
+    const beatDuration = 51.5; // slow, relaxed pace
     while (slowThemeNextTime < now + 0.5) {
       const note = SLOW_THEME_NOTES[slowThemeStep % SLOW_THEME_NOTES.length];
       tone(note, slowThemeNextTime, 0.9, 'sine', 0.07);

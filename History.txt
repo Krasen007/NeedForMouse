@@ -122,3 +122,21 @@ after that also implement [todo.md](file:///f%3A/AI/repos/NeedForMouse/todo.md) 
 ---
 [User Request]:
 revalidate the audit and continue with the remaining work in todo
+
+---
+[User Request]:
+1. pressing button "P" should increase the speed to 350 kmh and if i press it again it should go back to default speed.
+2. i want when i go to the showcase view the map to clear, this will prevent any random objects to block the camera.
+3. the showcase on lap 4 still does not display the cars properly, and even my own car is not displayed.
+
+---
+[User Request]:
+when i select a car from the menu below it should start to rotate, in the other cars are stationary, then when i pick a color only the color of the selected car should change
+
+---
+[User Request]:
+make the showcased cars match the selection, currently the last selected car is rotating the first, also make sure there is a bit of a zoom when the car is selected so that we can see it up close better
+
+---
+[User Request]:
+make the showcased cars match the selection, currently the last selected car is rotating the first, also make sure there is a bit of a zoom when the car is selected so that we can see it up close better
