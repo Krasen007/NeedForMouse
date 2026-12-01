@@ -494,6 +494,30 @@ body.dusk .picker-tray {
   transform: scale(1.08);
 }
 .custom-chip svg { width: 22px; height: 22px; }
+.variant-btn {
+  width: 70px;
+  height: 70px;
+  border-radius: 14px;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.12s ease, box-shadow 0.18s ease;
+  background: rgba(255, 255, 255, 0.9);
+  color: #171331;
+  font-size: 11px;
+  font-weight: 800;
+}
+.variant-btn:hover { transform: scale(1.1); }
+.variant-btn.active {
+  box-shadow: 0 0 0 4px #ff2f7e, 0 0 16px rgba(0, 229, 255, 0.7);
+  transform: scale(1.08);
+}
+.variant-btn svg { width: 26px; height: 26px; fill: #171331; }
+.variant-btn .variant-label { font-size: 10px; line-height: 1; pointer-events: none; }
 
 /* ---------- Full-screen Showcase / Garage Menu ---------- */
 

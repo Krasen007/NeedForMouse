@@ -58,7 +58,7 @@ The proceduraly generated music should change on each new lap
 ---
 [User Request]:
 is the first lap level always the same? it should be procedural as well.
-make the car collision avoidance more smooth as currently if there are cars i both lanes the incoming car goes crazy trying to avoid both cars.
+make the car collision avoidance more smooth as currently if there are cars i both lanes the incoming car goes http://localhost:5173/crazy trying to avoid both cars.
 make the traffic a bit less
 
 ---
@@ -83,3 +83,13 @@ add procedural visual checkpoints on the track, also a start line and finish lin
 ---
 [User Request]:
 fix when the racers are colliding with the oncoming traffic they should be colision detection and the racer cars to not drive trough them
+---
+[User Request]:
+After Lap 3: Opens the full-screen Garage then the player can select new model car, colors are still available
+---
+[User Request]:
+Lap 4+ should also include the car model picker also make the cars show one next to each other with different colors, when the player selects the car from the menu the camera moves to the next car
+
+---
+[User Request]:
+extract the music logic from the game, and create a GUI where i can visually view how the random loop is working, similar to FL studio, save this into a musicgenerator.html file

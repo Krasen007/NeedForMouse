@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RIFF LAB — NeedForMouse Soundtrack Visualizer</title>
+<style>
+  :root{
+    --bg:#0c0e12;
+    --panel:#14171f;
+    --panel-2:#1b1f29;
+    --panel-3:#222836;
+    --line:#2b3242;
+    --line-soft:#20263400;
+    --text:#e8edf5;
+    --dim:#8b95a7;
+    --dim-2:#616b7d;
+    --accent:#ff8a1e;
+    --accent-2:#ffb35c;
+    --label-w:128px;
+    --bass:#4ade80;
+    --chord:#a78bfa;
+    --lead:#fbbf24;
+    --kick:#fb7185;
+    --snare:#f97316;
+    --hat:#22d3ee;
+    --fill:#f472b6;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1100px 600px at 82% -10%, rgba(255,138,30,.10), transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, rgba(34,211,238,.08), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+    font-size:14px;
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    flex-direction:column;
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  code,.mono{font-family:"Cascadia Code",Consolas,"SF Mono",monospace}
+
+  /* ---------- Top transport bar ---------- */
+  .transport{
+    display:flex;align-items:center;gap:18px;
+    padding:14px 20px;
+    background:linear-gradient(180deg,#191d26,#12151c);
+    border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:40;
+    flex-wrap:wrap;
+  }
+  .brand{display:flex;align-items:center;gap:12px;min-width:190px}
+  .brand .logo{
+    width:36px;height:36px;border-radius:9px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--accent),#ff4d6d);
+    display:grid;place-items:center;font-weight:800;color:#101216;
+    font-size:19px;box-shadow:0 4px 16px rgba(255,90,40,.35);
+  }
+  .brand h1{font-size:15px;margin:0;letter-spacing:.5px;font-weight:700}
+  .brand small{display:block;color:var(--dim);font-size:11px;letter-spacing:.3px;font-weight:500}
+
+  .transport-group{display:flex;align-items:center;gap:10px}
+  .divider{width:1px;height:34px;background:var(--line)}
+
+  .btn{
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--text);
+    border-radius:8px;
+    padding:8px 13px;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    display:inline-flex;align-items:center;gap:7px;
+    transition:background .15s,border-color .15s,transform .05s;
+    user-select:none;
+  }
+  .btn:hover{background:var(--panel-3);border-color:#39445a}
+  .btn:active{transform:translateY(1px)}
+  .btn.play{
+    background:linear-gradient(180deg,var(--accent),#e8720d);
+    border-color:#ffa04d;color:#16110a;
+    box-shadow:0 3px 14px rgba(255,138,30,.4);
+    min-width:98px;justify-content:center;
+  }
+  .btn.play:hover{background:linear-gradient(180deg,#ffa245,#f07d16)}
+  .btn.play.on{background:linear-gradient(180deg,#ff5b5b,#d22f2f);border-color:#ff8080;color:#fff;box-shadow:0 3px 14px rgba(255,60,60,.4)}
+  .btn.ghost{background:transparent}
+  .btn.small{padding:5px 9px;font-size:12px;font-weight:600}
+  .icon{width:14px;height:14px;display:block}
+
+  .bpm-block{display:flex;flex-direction:column;line-height:1;min-width:64px}
+  .bpm-block .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent-2)}
+  .bpm-block .l{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin-top:4px}
+
+  .spacer{flex:1}
+
+  .badge{
+    font-size:11px;padding:4px 9px;border-radius:20px;
+    background:rgba(34,211,238,.12);color:#7fe9ff;border:1px solid rgba(34,211,238,.25);
+    letter-spacing:.4px;font-weight:600;white-space:nowrap;
+  }
+
+  /* ---------- Layout ---------- */
+  .app{
+    display:flex;
+    align-items:stretch;
+    gap:16px;
+    padding:16px 20px 8px;
+    flex:1;
+    min-height:0;
+  }
+  .side{
+    width:322px;flex:0 0 322px;
+    display:flex;flex-direction:column;gap:14px;
+    min-height:0;
+  }
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+
+  .card{
+    background:linear-gradient(180deg,var(--panel),#11141b);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:14px;
+  }
+  .card h2{
+    font-size:11px;text-transform:uppercase;letter-spacing:1.4px;
+    color:var(--dim);margin:0 0 12px;font-weight:700;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .card h2 .tag{color:var(--accent-2);letter-spacing:.2px}
+
+  /* Seed control */
+  .seed-row{display:flex;gap:8px;align-items:center}
+  .seed-input{
+    flex:1;min-width:0;
+    background:var(--bg);border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:9px 11px;font-size:15px;font-weight:700;
+    font-family:"Cascadia Code",Consolas,monospace;letter-spacing:1px;
+    width:100%;
+  }
+  .seed-input:focus{outline:none;border-color:var(--accent)}
+  .seed-step{display:flex;flex-direction:column;gap:4px}
+  .seed-step .btn{padding:4px 8px;font-size:12px;line-height:1}
+
+  /* Sliders */
+  .ctrl{margin-bottom:14px}
+  .ctrl:last-child{margin-bottom:0}
+  .ctrl-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px}
+  .ctrl-head .name{font-size:12px;color:var(--dim);font-weight:600}
+  .ctrl-head .val{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:6px;
+    background:linear-gradient(90deg,var(--accent) 0%,var(--accent) var(--pct,50%),#2a3141 var(--pct,50%),#2a3141 100%);
+    outline:none;cursor:pointer;margin:0;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;
+    background:#fff;border:2px solid var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.5);cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--accent);cursor:pointer;
+  }
+  .speed-ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--dim-2);margin-top:3px;font-variant-numeric:tabular-nums}
+
+  .switch{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:12.5px;color:var(--dim)}
+  .switch input{display:none}
+  .switch .track{width:34px;height:19px;border-radius:20px;background:#2a3141;position:relative;transition:background .18s;flex:0 0 auto}
+  .switch .track::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#cfd6e2;transition:transform .18s}
+  .switch input:checked + .track{background:var(--accent)}
+  .switch input:checked + .track::after{transform:translateX(15px);background:#fff}
+
+  /* Meters / stats */
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .stat{background:var(--bg);border:1px solid #232a38;border-radius:8px;padding:8px 10px}
+  .stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--dim-2);margin-bottom:4px}
+  .stat .v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+  .meter{height:7px;border-radius:6px;background:#20263400;background:#202634;overflow:hidden;margin-top:8px}
+  .meter .fill{height:100%;width:35%;border-radius:6px;background:linear-gradient(90deg,#3ecf7a,#fbbf24,#fb7185);transition:width .12s linear}
+  .gates{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
+  .gate{
+    font-size:10.5px;font-weight:700;letter-spacing:.3px;
+    padding:4px 8px;border-radius:6px;border:1px solid #2a3142;
+    color:var(--dim-2);background:#151a22;transition:all .15s;white-space:nowrap;
+  }
+  .gate.on{color:#0c0e12;background:#8be36b;border-color:#a6f088}
+
+  /* Inspect */
+  .inspect .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #1c222e;font-size:12.5px}
+  .inspect .row:last-child{border-bottom:none}
+  .inspect .row .k{color:var(--dim)}
+  .inspect .row .v{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  .inspect .head-line{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .inspect .step-badge{
+    background:var(--accent);color:#16110a;font-weight:800;border-radius:7px;
+    padding:3px 8px;font-size:12px;font-variant-numeric:tabular-nums;
+  }
+  .inspect .sub{color:var(--dim);font-size:11.5px}
+  .pill{font-size:11px;padding:2px 7px;border-radius:20px;font-weight:700}
+  .pill.yes{background:rgba(139,227,107,.15);color:#a6f088}
+  .pill.no{background:rgba(139,149,167,.12);color:var(--dim)}
+  .muted-note{color:var(--dim-2);font-size:12.5px;line-height:1.5}
+
+  /* ---------- Rack / grid ---------- */
+  .rack-card{padding:0;overflow:hidden;display:flex;flex-direction:column;flex:1;min-height:0}
+  .rack-toolbar{
+    display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);
+    flex-wrap:wrap;
+  }
+  .rack-toolbar .title{font-size:13px;font-weight:700;letter-spacing:.4px}
+  .rack-toolbar .sub{font-size:11.5px;color:var(--dim)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;margin-left:auto}
+  .legend .item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)}
+  .legend .dot{width:9px;height:9px;border-radius:3px}
+
+  .rack-viewport{overflow-x:auto;overflow-y:hidden;flex:1;padding:0 0 6px}
+  .rack-inner{min-width:1240px;position:relative}
+
+  .rack-head{display:flex;align-items:stretch;height:34px;background:#10131a;border-bottom:1px solid var(--line)}
+  .rack-head .lane-head{
+    flex:0 0 var(--label-w);display:flex;align-items:center;padding:0 12px;
+    border-right:1px solid var(--line);font-size:10px;letter-spacing:1.2px;
+    text-transform:uppercase;color:var(--dim-2);font-weight:700;
+  }
+  .bar-row{flex:1;display:grid;grid-template-columns:repeat(4,1fr)}
+  .bar-seg{
+    display:flex;align-items:center;gap:8px;padding:0 10px;font-size:11px;font-weight:700;
+    color:var(--dim);border-left:1px solid var(--line);letter-spacing:.4px;
+  }
+  .bar-seg:first-child{border-left:none}
+  .bar-seg .num{color:var(--accent-2);font-variant-numeric:tabular-nums}
+  .bar-seg.bridge{color:#c9b6ff}
+  .bar-seg.fill{color:#ff9ecf}
+
+  .ruler{display:flex;align-items:stretch;height:18px;background:#0f1218;border-bottom:1px solid var(--line)}
+  .ruler .lane-head{flex:0 0 var(--label-w);border-right:1px solid var(--line)}
+  .ruler .lane-steps{display:grid;grid-template-columns:repeat(64,minmax(0,1fr))}
+  .ruler .tick{
+    display:flex;align-items:center;justify-content:center;
+    font-size:9px;color:var(--dim-2);font-variant-numeric:tabular-nums;
+    border-left:1px solid rgba(43,50,66,.55);
+  }
+  .ruler .tick.bar{border-left:1px solid #39435a}
+
+  .lane{display:flex;align-items:stretch;height:40px;border-bottom:1px solid #1a1f29;position:relative}
+  .lane.lane-drum{height:32px}
+  .lane:hover{background:rgba(255,255,255,.014)}
+  .lane.muted .lane-steps{opacity:.32;filter:grayscale(.5)}
+  .lane.muted .lane-head{opacity:.55}
+
+  .lane-head{
+    flex:0 0 var(--label-w);display:flex;align-items:center;gap:9px;padding:0 10px;
+    border-right:1px solid var(--line);background:#12151c;position:sticky;left:0;z-index:5;
+    cursor:pointer;
+  }
+  .lane-head .swatch{width:10px;height:22px;border-radius:3px;flex:0 0 auto}
+  .lane-head .lane-name{font-size:12.5px;font-weight:700;letter-spacing:.2px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lane-head .mute-dot{
+    width:9px;height:9px;border-radius:50%;border:1.5px solid #3a4256;flex:0 0 auto;
+    transition:all .15s;
+  }
+  .lane.muted .mute-dot{background:var(--accent);border-color:var(--accent)}
+
+  .lane-steps{flex:1;display:grid;grid-template-columns:repeat(64,minmax(0,1fr));position:relative}
+  .lane-steps.no-cells{display:grid}
+
+  .cell{
+    position:relative;border-left:1px solid rgba(38,45,60,.5);
+    display:flex;align-items:center;justify-content:center;
+    font-size:9px;font-weight:700;letter-spacing:-.2px;
+    transition:background .05s;
+  }
+  .cell.bar-start{border-left:1px solid #39435a}
+  .cell.bar-start{border-left:1px solid #39435a}
+  .cell.beat-start{background:rgba(255,255,255,.022)}
+  .cell.active{background:rgba(255,138,30,.16) !important}
+  .cell.active::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 1px rgba(255,138,30,.5);border-radius:2px}
+
+  .cell.on{border-radius:4px;margin:3px 1px;color:#0b0d10;border-left-color:transparent}
+  .cell.on.bar-start{margin-left:2px}
+
+  .on-bass{background:linear-gradient(180deg,#5fe891,#37c96c);color:#08210f}
+  .on-chord{background:linear-gradient(180deg,#b7a3ff,#8f74f0);color:#150a2e}
+  .on-lead{background:linear-gradient(180deg,#ffd166,#f5a623);color:#2a1a00}
+  .on-kick{background:linear-gradient(180deg,#ff8fa0,#f0475f);color:#2a0007}
+  .on-snare{background:linear-gradient(180deg,#ffa24d,#ef7a15);color:#2a1300}
+  .on-hat{background:linear-gradient(180deg,#5fe0f5,#12b6d8);color:#022b33}
+  .on-fill{background:linear-gradient(180deg,#ff9ad5,#ec5fb2);color:#2a0018}
+
+  .cell .note{pointer-events:none}
+  .cell .glyph{font-size:10px;pointer-events:none}
+
+  /* ghost dynamic layers */
+  .ghost-hat{background:transparent}
+  .rack-inner.energy-hats .ghost-hat{
+    background:repeating-linear-gradient(45deg,rgba(34,211,238,.18),rgba(34,211,238,.18) 3px,transparent 3px,transparent 6px);
+    border-radius:3px;margin:4px 1px;
+  }
+  .rack-inner.energy-chord .on-chord{box-shadow:0 0 0 1px rgba(255,255,255,.5),0 0 12px rgba(167,139,250,.75)}
+  .rack-inner.energy-kick .on-kick{box-shadow:0 0 0 1px rgba(255,255,255,.55),0 0 12px rgba(251,113,133,.8)}
+
+  /* Playhead overlay covering only the steps area */
+  .steps-overlay{
+    position:absolute;left:var(--label-w);right:0;top:0;bottom:0;
+    pointer-events:none;overflow:hidden;z-index:6;
+  }
+  .playhead{
+    position:absolute;top:0;bottom:0;width:2px;left:0;
+    background:linear-gradient(180deg,rgba(255,138,30,0),var(--accent) 12%,var(--accent) 88%,rgba(255,138,30,0));
+    box-shadow:0 0 10px 1px rgba(255,138,30,.8);
+    opacity:0;transition:opacity .12s;
+    will-change:transform;
+  }
+  .playhead::before{
+    content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);
+    border-left:5px solid transparent;border-right:5px solid transparent;
+    border-top:7px solid var(--accent);
+  }
+
+  .statusbar{
+    display:flex;align-items:center;gap:16px;padding:8px 20px;
+    border-top:1px solid var(--line);background:#0d1015;font-size:11.5px;color:var(--dim);
+    flex-wrap:wrap;
+  }
+  .statusbar .now{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+  .statusbar .now .dotplay{width:8px;height:8px;border-radius:50%;background:#3a4256;transition:background .15s}
+  .statusbar.playing .now .dotplay{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  .statusbar .sep{width:1px;height:14px;background:var(--line)}
+  .statusbar .hint{margin-left:auto;color:var(--dim-2)}
+
+  .explain{font-size:12px;line-height:1.6;color:var(--dim);margin:0;padding:0;list-style:none}
+  .explain li{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #1b212c}
+  .explain li:last-child{border-bottom:none}
+  .explain .b{color:var(--accent-2);font-weight:700;flex:0 0 auto}
+
+  ::-webkit-scrollbar{height:11px;width:11px}
+  ::-webkit-scrollbar-track{background:#0d1015}
+  ::-webkit-scrollbar-thumb{background:#2b3242;border-radius:6px;border:2px solid #0d1015}
+  ::-webkit-scrollbar-thumb:hover{background:#3a4358}
+
+  @media (max-width:1120px){
+    .side{width:290px;flex-basis:290px}
+  }
+  @media (max-width:960px){
+    .app{flex-direction:column}
+    .side{width:auto;flex-basis:auto}
+    .rack-inner{min-width:1240px}
+  }
+</style>
+</head>
+<body>
+
+<header class="transport">
+  <div class="brand">
+    <div class="logo">♪</div>
+    <div>
+      <h1>RIFF LAB</h1>
+      <small>NeedForMouse procedural soundtrack</small>
+    </div>
+  </div>
+
+  <div class="transport-group">
+    <button class="btn play" id="playBtn">
+      <svg class="icon" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5-9-5.5z"/></svg>
+      <span id="playLabel">Play</span>
+    </button>
+    <button class="btn" id="stopBtn">
+      <svg class="icon" viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="1.4"/></svg>
+      Stop
+    </button>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="bpm-block">
+    <span class="v" id="bpmReadout">110</span>
+    <span class="l">BPM</span>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="bpm-block">
+    <span class="v" id="barReadout" style="color:var(--text)">1.1</span>
+    <span class="l">Bar . Beat</span>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="badge" id="loopBadge">LOOP 64 steps · 4 bars</div>
+</header>
+
+<div class="app">
+  <!-- ---------------- SIDE PANEL ---------------- -->
+  <aside class="side">
+    <div class="card">
+      <h2>Pattern Seed <span class="tag mono" id="seedTag">#1</span></h2>
+      <div class="seed-row">
+        <input class="seed-input" id="seedInput" type="number" min="1" step="1" value="1" aria-label="Pattern seed">
+        <div class="seed-step">
+          <button class="btn small" id="seedUp" title="Next seed">▲</button>
+          <button class="btn small" id="seedDown" title="Previous seed">▼</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn small" id="randomBtn" style="flex:1">🎲 Random</button>
+        <button class="btn small" id="applyBtn" style="flex:1">Regenerate</button>
+      </div>
+      <p class="muted-note" style="margin:10px 0 0;font-size:11.5px">
+        Every <span class="mono" style="color:#b7a3ff">hash(seed)</span> rolls a fresh
+        64-step riff. In-game the seed is <span class="mono">mapSeed + laps·7</span>.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Dynamics</h2>
+      <div class="ctrl">
+        <div class="ctrl-head">
+          <span class="name">Car speed</span>
+          <span class="val" id="speedVal" style="color:var(--accent-2)">18 m/s</span>
+        </div>
+        <input type="range" id="speedRange" min="0" max="60" step="1" value="18">
+        <div class="speed-ticks"><span>0</span><span>21</span><span>42</span><span>60 m/s</span></div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head">
+          <span class="name">Intensity</span>
+          <span class="val" id="intensityVal">0.00</span>
+        </div>
+        <div class="meter"><div class="fill" id="intensityFill"></div></div>
+      </div>
+      <label class="switch" style="margin-top:4px">
+        <input type="checkbox" id="autoDrive">
+        <span class="track"></span>
+        <span>Simulate driving (auto speed sweep)</span>
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Live Readout</h2>
+      <div class="stat-grid">
+        <div class="stat"><div class="k">Tempo</div><div class="v" id="statBpm">110</div></div>
+        <div class="stat"><div class="k">Beat (16th)</div><div class="v" id="statBeat">-- ms</div></div>
+        <div class="stat"><div class="k">Loop length</div><div class="v" id="statLoop">-- s</div></div>
+        <div class="stat"><div class="k">Drive gain</div><div class="v" id="statDrive">--</div></div>
+      </div>
+      <div class="gates">
+        <span class="gate" id="gateChord">+3rd chord</span>
+        <span class="gate" id="gateKick">+sub kick</span>
+        <span class="gate" id="gateHats">hats on all</span>
+      </div>
+    </div>
+
+    <div class="card inspect" id="inspectCard">
+      <h2>Step Inspector</h2>
+      <div id="inspectBody">
+        <div class="muted-note">Hover a step in the grid to see exactly how the hash decides its notes, chords and drums.</div>
+      </div>
+    </div>
+
+    <div class="card" style="flex:0 0 auto">
+      <h2>How the Loop Works</h2>
+      <ul class="explain">
+        <li><span class="b">64</span><span>16th-note steps = 4 bars × 16. The whole thing loops.</span></li>
+        <li><span class="b">Bass</span><span>follows the scale by phrase; jumps +2 degrees when <span class="mono">pick &gt; 0.65</span>.</span></li>
+        <li><span class="b">Chord</span><span>root = scale[(phrase + hash·4) % 6] on accented steps; adds a 5th, then a 3rd at high energy.</span></li>
+        <li><span class="b">B3</span><span>is a melodic bridge — C/D/E/B roots with an off-beat pentatonic lead.</span></li>
+        <li><span class="b">B4</span><span>steps 10–15 become a tom fill with an ascending lead run.</span></li>
+        <li><span class="b">Speed</span><span>pushes tempo 110→164 BPM and intensity 0.35→1.0, unlocking layers.</span></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- ---------------- MAIN RACK ---------------- -->
+  <section class="main">
+    <div class="card rack-card">
+      <div class="rack-toolbar">
+        <div>
+          <div class="title">Channel Rack — <span id="patternName">riff seed 1</span></div>
+          <div class="sub">Click a lane name to mute. Hover any cell to inspect the generator math.</div>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="rack-viewport" id="rackViewport">
+        <div class="rack-inner" id="rackInner">
+          <div id="rack"></div>
+          <div class="steps-overlay"><div class="playhead" id="playhead"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer class="statusbar" id="statusbar">
+  <div class="now"><span class="dotplay"></span><span id="nowText">Stopped</span></div>
+  <div class="sep"></div>
+  <div id="speedStatus">Speed 18 m/s</div>
+  <div class="sep"></div>
+  <div id="energyStatus">Energy 0.35</div>
+  <div class="sep"></div>
+  <div class="mono" id="seedStatus" style="color:var(--dim-2)">seed 1</div>
+  <div class="hint">Space = play / stop · extracted from src/audio.js</div>
+</footer>
+
+<script>
+/* =====================================================================
+   MUSIC CORE — extracted verbatim from src/audio.js (NeedForMouse)
+   The generator is deterministic: no Math.random, only `hash()`.
+   ===================================================================== */
+const MASTER_GAIN = 0.85;
+
+const ROCK_SCALE = [82.41, 98.0, 110.0, 123.47, 146.83, 164.81]; // E2 G2 A2 B2 D3 E3
+const ROCK_BPM_BASE = 110;
+const ROCK_BPM_MAX = 164;
+const ROCK_TEMPO_FULL_SPEED = 42;
+
+/** Deterministic 0..1 hash for procedural placement. */
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
+function rockSpeedFactor(speed) {
+  const s = Number.isFinite(speed) ? speed : 0;
+  return Math.min(1, Math.max(0, s / ROCK_TEMPO_FULL_SPEED));
+}
+
+function rockBeatDuration(speed) {
+  const bpm = ROCK_BPM_BASE + rockSpeedFactor(speed) * (ROCK_BPM_MAX - ROCK_BPM_BASE);
+  return 60 / bpm / 4;
+}
+
+function rockIntensity(speed) {
+  return 0.35 + rockSpeedFactor(speed) * 0.65;
+}
+
+function generateRockPattern(seed = 1) {
+  const s = Number.isFinite(seed) ? seed : 1;
+  const out = [];
+  const bridgeRoots = [130.81, 146.83, 164.81, 123.47]; // C3, D3, E3, B2
+  const leadNotes = [329.63, 392.0, 440.0, 493.88, 587.33, 659.25]; // E4..E5 pentatonic
+  for (let i = 0; i < 64; i++) {
+    const bar = Math.floor(i / 16);
+    const stepInBar = i % 16;
+    const isBridge = bar === 2;
+    const isFill = bar === 3 && stepInBar >= 10;
+    const phrase = Math.floor(stepInBar / 4);
+    const pick = hash(s * 17 + i * 7);
+
+    const bass = isBridge
+      ? bridgeRoots[phrase]
+      : ROCK_SCALE[pick < 0.65 ? phrase : Math.min(ROCK_SCALE.length - 1, phrase + 2)];
+    const accent = stepInBar % 2 === 0 || pick > 0.7;
+    const chordIdx = (phrase + Math.floor(hash(s * 31 + i * 11) * 4)) % ROCK_SCALE.length;
+    const chord = accent ? ROCK_SCALE[chordIdx] * 2 : 0;
+
+    let lead = 0;
+    if (isBridge && stepInBar % 2 === 1) {
+      lead = leadNotes[(phrase + stepInBar + Math.floor(pick * 3)) % leadNotes.length];
+    } else if (isFill) {
+      lead = leadNotes[(stepInBar - 10) % leadNotes.length];
+    } else if (stepInBar % 4 === 3 && pick > 0.45) {
+      lead = leadNotes[Math.floor(hash(s * 43 + i) * leadNotes.length)];
+    }
+
+    out.push({ bass, chord, lead, fill: isFill, stepInBar });
+  }
+  return out;
+}
+
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function freqToNoteName(freq) {
+  if (!freq || freq <= 0) return '';
+  const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+  const name = NOTE_NAMES[((midi % 12) + 12) % 12];
+  const octave = Math.floor(midi / 12) - 1;
+  return name + octave;
+}
+
+/** Resolve one generated step into per-lane visual events (mirrors stepRockTrack). */
+function analyzeStep(step, idx) {
+  const lanes = {};
+  lanes.bass = step.bass ? { freq: step.bass, name: freqToNoteName(step.bass) } : null;
+  lanes.chord = step.chord > 0 ? {
+    freq: step.chord,
+    name: freqToNoteName(step.chord),
+    fifth: freqToNoteName(step.chord * 1.498),
+    third: freqToNoteName(step.chord * 1.25),
+  } : null;
+  lanes.lead = step.lead > 0 ? { freq: step.lead, name: freqToNoteName(step.lead) } : null;
+
+  lanes.fill = step.fill ? { freq: 380 - (step.stepInBar - 10) * 42 } : null;
+  lanes.kick = (!step.fill && idx % 4 === 0) ? { freq: 110 } : null;
+  lanes.snare = (!step.fill && idx % 4 === 2) ? { freq: 360 } : null;
+  lanes.hat = idx % 2 === 1 ? { freq: 1320 + (idx % 4) * 110 } : null;
+  return lanes;
+}
+
+const MusicCore = {
+  hash, rockSpeedFactor, rockBeatDuration, rockIntensity,
+  generateRockPattern, analyzeStep, freqToNoteName,
+  ROCK_SCALE, ROCK_BPM_BASE, ROCK_BPM_MAX, ROCK_TEMPO_FULL_SPEED, MASTER_GAIN,
+};
+if (typeof globalThis !== 'undefined') globalThis.MusicCore = MusicCore;
+
+/* =====================================================================
+   UI + AUDIO PLAYBACK
+   ===================================================================== */
+if (typeof document !== 'undefined') {
+(function () {
+  "use strict";
+
+  // ---------- Lane configuration (channel rack order) ----------
+  const LANES = [
+    { id: 'bass',  name: 'Bass',     color: 'var(--bass)',  drum: false },
+    { id: 'chord', name: 'Chords',   color: 'var(--chord)', drum: false },
+    { id: 'lead',  name: 'Lead',     color: 'var(--lead)',  drum: false },
+    { id: 'kick',  name: 'Kick',     color: 'var(--kick)',  drum: true, glyph: 'K' },
+    { id: 'snare', name: 'Snare',    color: 'var(--snare)', drum: true, glyph: 'S' },
+    { id: 'hat',   name: 'Hi-Hat',   color: 'var(--hat)',   drum: true, glyph: 'H' },
+    { id: 'fill',  name: 'Tom Fill', color: 'var(--fill)',  drum: true, glyph: 'T' },
+  ];
+
+  const state = {
+    seed: 1,
+    speed: 18,
+    pattern: [],
+    playing: false,
+    hoverStep: -1,
+    currentStep: -1,
+    auto: false,
+    laneMuted: new Set(),
+  };
+
+  // DOM refs
+  const $ = (id) => document.getElementById(id);
+  const playBtn = $('playBtn');
+  const playLabel = $('playLabel');
+  const stopBtn = $('stopBtn');
+  const bpmReadout = $('bpmReadout');
+  const barReadout = $('barReadout');
+  const seedInput = $('seedInput');
+  const seedTag = $('seedTag');
+  const speedRange = $('speedRange');
+  const speedVal = $('speedVal');
+  const autoDrive = $('autoDrive');
+  const intensityVal = $('intensityVal');
+  const intensityFill = $('intensityFill');
+  const statBpm = $('statBpm');
+  const statBeat = $('statBeat');
+  const statLoop = $('statLoop');
+  const statDrive = $('statDrive');
+  const gateChord = $('gateChord');
+  const gateKick = $('gateKick');
+  const gateHats = $('gateHats');
+  const rack = $('rack');
+  const rackInner = $('rackInner');
+  const playhead = $('playhead');
+  const overlay = document.querySelector('.steps-overlay');
+  const inspectBody = $('inspectBody');
+  const statusbar = $('statusbar');
+  const nowText = $('nowText');
+  const speedStatus = $('speedStatus');
+  const energyStatus = $('energyStatus');
+  const seedStatus = $('seedStatus');
+  const patternName = $('patternName');
+  const legendEl = $('legend');
+
+  // columns[step] = array of cell elements for playhead column highlight
+  let columns = [];
+
+  // =====================================================================
+  //  WebAudio engine (mirrors audio.js tone() + stepRockTrack())
+  // =====================================================================
+  const engine = (function () {
+    let ctx = null;
+    let master = null;
+    let muted = false;
+    let running = false;
+    let nextBeatTime = 0;
+    let beatStep = 0;
+    let scheduled = [];
+    let timer = null;
+    let pattern = [];
+    let speed = 18;
+
+    function ensure() {
+      if (ctx) {
+        if (ctx.state === 'suspended') ctx.resume();
+        return true;
+      }
+      const Ctor = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
+      if (!Ctor) return false;
+      try { ctx = new Ctor(); }
+      catch (e) { console.warn('audio unavailable', e); return false; }
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : MASTER_GAIN;
+      master.connect(ctx.destination);
+      return true;
+    }
+
+    function tone(frequency, when, duration, type = 'triangle', volume = 0.12) {
+      if (!ctx || !master) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = frequency;
+      const v = Math.min(volume, 0.18);
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.linearRampToValueAtTime(v, when + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(when);
+      osc.stop(when + duration + 0.05);
+    }
+
+    const mutedLane = (id) => state.laneMuted.has(id);
+
+    function scheduleStep(step, idx, when, energy) {
+      if (!step) return;
+      const drive = 0.85 + energy * 0.25;
+      // Driving rock bassline
+      if (!mutedLane('bass')) tone(step.bass, when, 0.17, 'triangle', 0.14 * drive);
+      // Electric power-chord fifths
+      if (step.chord > 0 && !mutedLane('chord')) {
+        tone(step.chord, when, 0.18, 'square', 0.085 * drive);
+        tone(step.chord * 1.498, when, 0.18, 'triangle', 0.09 * drive);
+        if (energy > 0.62) tone(step.chord * 1.25, when, 0.14, 'triangle', 0.035 + energy * 0.03);
+      }
+      // Melodic bridge / fill lead
+      if (step.lead > 0 && !mutedLane('lead')) {
+        tone(step.lead, when, 0.15, 'triangle', 0.095 * drive);
+      }
+      // Drums
+      if (step.fill) {
+        if (!mutedLane('fill')) {
+          const tomFreq = 380 - (step.stepInBar - 10) * 42;
+          tone(tomFreq, when, 0.09, 'triangle', 0.12 * drive);
+          tone(tomFreq * 0.6, when, 0.08, 'sine', 0.11 * drive);
+        }
+      } else if (idx % 4 === 0) {
+        if (!mutedLane('kick')) {
+          tone(110, when, 0.1, 'sine', 0.16 * drive);
+          if (energy > 0.72) tone(80, when, 0.06, 'sine', 0.1 * energy);
+        }
+      } else if (idx % 4 === 2) {
+        if (!mutedLane('snare')) {
+          tone(360, when, 0.08, 'square', 0.07 * drive);
+          tone(220, when, 0.09, 'triangle', 0.08 * drive);
+        }
+      }
+      if ((idx % 2 === 1 || energy > 0.82) && !mutedLane('hat')) {
+        tone(1320 + (idx % 4) * 110, when, 0.035, 'triangle', 0.008 + energy * 0.012);
+      }
+    }
+
+    function tick() {
+      if (!ctx || !running) return;
+      const now = ctx.currentTime;
+      if (nextBeatTime < now - 0.5) nextBeatTime = now;
+      const energy = rockIntensity(speed);
+      const beatDuration = rockBeatDuration(speed);
+      while (nextBeatTime < now + 0.22) {
+        const idx = beatStep % 64;
+        scheduled.push({ index: idx, time: nextBeatTime });
+        scheduleStep(pattern[idx], idx, nextBeatTime, energy);
+        nextBeatTime += beatDuration;
+        beatStep++;
+      }
+      while (scheduled.length > 512) scheduled.shift();
+    }
+
+    function play() {
+      if (!ensure()) return false;
+      if (ctx.state === 'suspended') ctx.resume();
+      running = true;
+      beatStep = 0;
+      scheduled = [];
+      nextBeatTime = ctx.currentTime + 0.05;
+      if (!timer) timer = setInterval(tick, 25);
+      tick();
+      return true;
+    }
+
+    function stop() {
+      running = false;
+      if (timer) { clearInterval(timer); timer = null; }
+      scheduled = [];
+    }
+
+    return {
+      play, stop, ensure,
+      setPattern(p) { pattern = p; },
+      setSpeed(s) { speed = s; },
+      setMuted(v) { muted = !!v; if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : MASTER_GAIN, ctx.currentTime, 0.05); },
+      get running() { return running; },
+      get ctx() { return ctx; },
+      get scheduled() { return scheduled; },
+      get muted() { return muted; },
+    };
+  })();
+
+  // =====================================================================
+  //  Rendering
+  // =====================================================================
+  function buildLegend() {
+    legendEl.innerHTML = LANES.map((l) =>
+      `<span class="item"><span class="dot" style="background:${l.color}"></span>${l.name}</span>`
+    ).join('');
+  }
+
+  function cellFor(lane, idx, event, step) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.step = String(idx);
+    cell.dataset.lane = lane.id;
+    if (idx % 16 === 0) cell.classList.add('bar-start');
+    if ((idx % 4) === 0) cell.classList.add('beat-start');
+
+    if (event) {
+      cell.classList.add('on', 'on-' + lane.id);
+      if (lane.drum) {
+        cell.innerHTML = `<span class="glyph">${lane.glyph}</span>`;
+        if (lane.id === 'fill') {
+          cell.title = `Tom fill · ${Math.round(event.freq)} Hz (step ${step.stepInBar + 1} of bar 4)`;
+        } else if (lane.id === 'kick') {
+          cell.title = 'Kick — 110 Hz sine (+80 Hz sub when energy > 0.72)';
+        } else if (lane.id === 'snare') {
+          cell.title = 'Snare — 360 Hz square + 220 Hz triangle';
+        } else if (lane.id === 'hat') {
+          cell.title = `Hi-hat — ${event.freq} Hz triangle`;
+        }
+      } else {
+        cell.innerHTML = `<span class="note">${event.name}</span>`;
+        if (lane.id === 'chord') {
+          cell.title = `Chord ${event.name} · fifth ${event.fifth} · third ${event.third} (third at energy > 0.62)`;
+        } else if (lane.id === 'bass') {
+          cell.title = `Bass ${event.name} · ${event.freq.toFixed(2)} Hz`;
+        } else {
+          cell.title = `Lead ${event.name} · ${event.freq.toFixed(2)} Hz`;
+        }
+      }
+    } else if (lane.id === 'hat' && idx % 2 === 0) {
+      // ghost slot: gets a hat only when energy > 0.82
+      cell.classList.add('ghost-hat');
+      cell.title = 'Extra hat when energy > 0.82';
+    }
+    return cell;
+  }
+
+  function buildGrid() {
+    rack.innerHTML = '';
+    columns = Array.from({ length: 64 }, () => []);
+
+    // ---- Bar header ----
+    const head = document.createElement('div');
+    head.className = 'rack-head';
+    head.innerHTML =
+      `<div class="lane-head">Pattern</div>
+       <div class="bar-row">
+         <div class="bar-seg"><span class="num">1</span> Intro / Groove</div>
+         <div class="bar-seg"><span class="num">2</span> Groove</div>
+         <div class="bar-seg bridge"><span class="num">3</span> Bridge</div>
+         <div class="bar-seg fill"><span class="num">4</span> Fill</div>
+       </div>`;
+    rack.appendChild(head);
+
+    // ---- Ruler ----
+    const ruler = document.createElement('div');
+    ruler.className = 'ruler';
+    const rHead = document.createElement('div');
+    rHead.className = 'lane-head';
+    rHead.textContent = '';
+    const rSteps = document.createElement('div');
+    rSteps.className = 'lane-steps';
+    for (let i = 0; i < 64; i++) {
+      const t = document.createElement('div');
+      t.className = 'tick';
+      if (i % 16 === 0) t.classList.add('bar');
+      if (i % 4 === 0) t.textContent = String((i % 16) + 1);
+      rSteps.appendChild(t);
+    }
+    ruler.appendChild(rHead);
+    ruler.appendChild(rSteps);
+    rack.appendChild(ruler);
+
+    // ---- Lanes ----
+    LANES.forEach((lane) => {
+      const laneEl = document.createElement('div');
+      laneEl.className = 'lane' + (lane.drum ? ' lane-drum' : '');
+      laneEl.dataset.lane = lane.id;
+      if (state.laneMuted.has(lane.id)) laneEl.classList.add('muted');
+
+      const laneHead = document.createElement('div');
+      laneHead.className = 'lane-head';
+      laneHead.title = 'Click to mute / unmute this channel';
+      laneHead.innerHTML =
+        `<span class="swatch" style="background:${lane.color}"></span>
+         <span class="lane-name">${lane.name}</span>
+         <span class="mute-dot"></span>`;
+      laneHead.addEventListener('click', () => toggleLane(lane.id));
+
+      const laneSteps = document.createElement('div');
+      laneSteps.className = 'lane-steps';
+
+      for (let i = 0; i < 64; i++) {
+        const step = state.pattern[i];
+        const events = analyzeStep(step, i);
+        const cell = cellFor(lane, i, events[lane.id], step);
+        cell.addEventListener('mouseenter', () => { state.hoverStep = i; updateInspector(i); });
+        laneSteps.appendChild(cell);
+        columns[i].push(cell);
+      }
+
+      laneEl.appendChild(laneHead);
+      laneEl.appendChild(laneSteps);
+      rack.appendChild(laneEl);
+    });
+
+    applySpeedVisuals(state.speed);
+    setColumn(-1);
+  }
+
+  function toggleLane(id) {
+    if (state.laneMuted.has(id)) state.laneMuted.delete(id);
+    else state.laneMuted.add(id);
+    const laneEl = rack.querySelector(`.lane[data-lane="${id}"]`);
+    if (laneEl) laneEl.classList.toggle('muted', state.laneMuted.has(id));
+  }
+
+  // =====================================================================
+  //  Playhead / column highlight
+  // =====================================================================
+  function setColumn(idx) {
+    if (state.currentStep === idx) return;
+    if (state.currentStep >= 0 && columns[state.currentStep]) {
+      columns[state.currentStep].forEach((c) => c.classList.remove('active'));
+    }
+    if (idx >= 0 && columns[idx]) {
+      columns[idx].forEach((c) => c.classList.add('active'));
+    }
+    state.currentStep = idx;
+    updateNowPlaying(idx);
+  }
+
+  function updateNowPlaying(idx) {
+    if (idx < 0) {
+      nowText.textContent = 'Stopped';
+      barReadout.textContent = '--';
+      if (state.hoverStep < 0) updateInspector(state.hoverStep);
+      return;
+    }
+    const bar = Math.floor(idx / 16) + 1;
+    const beat = Math.floor((idx % 16) / 4) + 1;
+    barReadout.textContent = bar + '.' + beat;
+    const step = state.pattern[idx];
+    const parts = [];
+    if (step.bass) parts.push('bass ' + freqToNoteName(step.bass));
+    if (step.chord) parts.push('chord ' + freqToNoteName(step.chord));
+    if (step.lead) parts.push('lead ' + freqToNoteName(step.lead));
+    nowText.textContent = 'Step ' + String(idx + 1).padStart(2, '0') + ' · ' + (parts.join(' · ') || 'drums');
+    if (state.hoverStep < 0) updateInspector(idx);
+  }
+
+  function updatePlayhead(idx, progress) {
+    setColumn(idx);
+    if (idx < 0) {
+      playhead.style.opacity = '0';
+      return;
+    }
+    const w = overlay.clientWidth;
+    const x = ((idx + progress) / 64) * w;
+    playhead.style.opacity = '1';
+    playhead.style.transform = 'translateX(' + x.toFixed(1) + 'px)';
+  }
+
+  // =====================================================================
+  //  Inspector
+  // =====================================================================
+  function decisionRow(k, v) {
+    return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  }
+
+  function updateInspector(i) {
+    if (i < 0 || !state.pattern[i]) {
+      inspectBody.innerHTML =
+        '<div class="muted-note">Hover a step in the grid to see exactly how the hash decides its notes, chords and drums.</div>';
+      return;
+    }
+    const step = state.pattern[i];
+    const bar = Math.floor(i / 16) + 1;
+    const sib = i % 16;
+    const phrase = Math.floor(sib / 4);
+    const pick = hash(state.seed * 17 + i * 7);
+    const chordH = hash(state.seed * 31 + i * 11);
+    const accent = sib % 2 === 0 || pick > 0.7;
+    const chordIdx = (phrase + Math.floor(chordH * 4)) % ROCK_SCALE.length;
+    const energy = rockIntensity(state.speed);
+    const isBridge = bar === 3;
+    const isFill = bar === 4 && sib >= 10;
+
+    let bassWhy;
+    if (isBridge) {
+      bassWhy = `bridge root degree ${phrase} (C/D/E/B)`;
+    } else if (pick < 0.65) {
+      bassWhy = `pick &lt; 0.65 → phrase root degree ${phrase}`;
+    } else {
+      bassWhy = `pick ≥ 0.65 → jump +2 (degree ${Math.min(ROCK_SCALE.length - 1, phrase + 2)})`;
+    }
+
+    let leadWhy = '—';
+    if (isBridge && sib % 2 === 1) leadWhy = 'bridge off-beat arpeggio';
+    else if (isFill) leadWhy = 'tom-fill ascending run';
+    else if (sib % 4 === 3 && pick > 0.45) leadWhy = 'end-of-phrase lead (pick &gt; 0.45)';
+
+    const drums = [];
+    if (step.fill) drums.push('Tom fill');
+    else if (i % 4 === 0) drums.push('Kick');
+    else if (i % 4 === 2) drums.push('Snare');
+    if (i % 2 === 1 || energy > 0.82) drums.push('Hat');
+
+    const chordName = step.chord > 0 ? freqToNoteName(step.chord) : '—';
+    const chordDetail = step.chord > 0
+      ? `${freqToNoteName(step.chord)} + ${freqToNoteName(step.chord * 1.498)}` +
+        (energy > 0.62 ? ` + ${freqToNoteName(step.chord * 1.25)}` : '')
+      : 'rest (odd step, pick ≤ 0.7)';
+
+    inspectBody.innerHTML =
+      `<div class="head-line">
+         <span class="step-badge">STEP ${i + 1}</span>
+         <span class="sub">Bar ${bar} · phrase ${phrase} · 16th ${sib + 1}</span>
+         <span class="pill ${accent ? 'yes' : 'no'}">${accent ? 'accent' : 'ghost'}</span>
+       </div>` +
+      decisionRow('pick = hash(seed·17 + ' + i + '·7)', pick.toFixed(4)) +
+      decisionRow('chordHash = hash(seed·31 + ' + i + '·11)', chordH.toFixed(4)) +
+      decisionRow('Bass', (step.bass ? freqToNoteName(step.bass) : '—') + ' <span class="sub">(' + bassWhy + ')</span>') +
+      decisionRow('Chord root', chordDetail) +
+      decisionRow('Chord degree', step.chord > 0 ? `[${chordIdx}] = ${freqToNoteName(ROCK_SCALE[chordIdx])} ×2` : '—') +
+      decisionRow('Lead', (step.lead ? freqToNoteName(step.lead) : '—') + ' <span class="sub">(' + leadWhy + ')</span>') +
+      decisionRow('Drums', drums.length ? drums.join(' · ') : '—') +
+      (isBridge ? '<div class="muted-note" style="margin-top:8px;color:#c9b6ff">Bar 3 is the melodic bridge: bass follows C–D–E–B roots.</div>' : '') +
+      (isFill ? '<div class="muted-note" style="margin-top:8px;color:#ff9ecf">Bar 4 fill: toms descend in pitch while the lead climbs the pentatonic.</div>' : '');
+  }
+
+  // =====================================================================
+  //  Speed / dynamics
+  // =====================================================================
+  function applySpeedVisuals(speed) {
+    const energy = rockIntensity(speed);
+    const factor = rockSpeedFactor(speed);
+    const bpm = ROCK_BPM_BASE + factor * (ROCK_BPM_MAX - ROCK_BPM_BASE);
+    const beat = rockBeatDuration(speed);
+    const drive = 0.85 + energy * 0.25;
+
+    engine.setSpeed(speed);
+
+    bpmReadout.textContent = String(Math.round(bpm));
+    statBpm.textContent = String(Math.round(bpm));
+    statBeat.textContent = Math.round(beat * 1000) + ' ms';
+    statLoop.textContent = (64 * beat).toFixed(1) + ' s';
+    statDrive.textContent = drive.toFixed(2);
+    intensityVal.textContent = energy.toFixed(2);
+    intensityFill.style.width = (energy * 100).toFixed(0) + '%';
+    speedVal.textContent = Math.round(speed) + ' m/s';
+    speedStatus.textContent = 'Speed ' + Math.round(speed) + ' m/s';
+    energyStatus.textContent = 'Energy ' + energy.toFixed(2);
+
+    const pct = (speed / 60) * 100;
+    speedRange.style.setProperty('--pct', pct + '%');
+
+    gateChord.classList.toggle('on', energy > 0.62);
+    gateKick.classList.toggle('on', energy > 0.72);
+    gateHats.classList.toggle('on', energy > 0.82);
+
+    rackInner.classList.toggle('energy-chord', energy > 0.62);
+    rackInner.classList.toggle('energy-kick', energy > 0.72);
+    rackInner.classList.toggle('energy-hats', energy > 0.82);
+  }
+
+  function setSpeed(speed, fromSlider) {
+    const s = Math.max(0, Math.min(60, speed));
+    state.speed = s;
+    if (!fromSlider) speedRange.value = String(Math.round(s));
+    applySpeedVisuals(s);
+    if (state.hoverStep >= 0) updateInspector(state.hoverStep);
+  }
+
+  // =====================================================================
+  //  Seed / regeneration
+  // =====================================================================
+  function regenerate(seed) {
+    const s = Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 1;
+    state.seed = s;
+    seedInput.value = String(s);
+    seedTag.textContent = '#' + s;
+    seedStatus.textContent = 'seed ' + s;
+    patternName.textContent = 'riff seed ' + s;
+
+    state.pattern = generateRockPattern(s);
+    engine.setPattern(state.pattern);
+
+    if (state.playing) {
+      // restart cleanly on the new riff
+      engine.stop();
+      state.playing = false;
+      if (engine.play()) state.playing = true;
+    }
+
+    buildGrid();
+    updateInspector(state.hoverStep >= 0 ? state.hoverStep : -1);
+    updateNowPlaying(state.currentStep);
+  }
+
+  // =====================================================================
+  //  Playback UI
+  // =====================================================================
+  function play() {
+    if (state.playing) return;
+    if (!engine.play()) {
+      nowText.textContent = 'Audio unavailable in this browser';
+      return;
+    }
+    state.playing = true;
+    playBtn.classList.add('on');
+    playLabel.textContent = 'Pause';
+    statusbar.classList.add('playing');
+  }
+
+  function stop() {
+    engine.stop();
+    state.playing = false;
+    playBtn.classList.remove('on');
+    playLabel.textContent = 'Play';
+    statusbar.classList.remove('playing');
+    updatePlayhead(-1, 0);
+  }
+
+  function togglePlay() {
+    if (state.playing) stop(); else play();
+  }
+
+  // =====================================================================
+  //  Main animation loop
+  // =====================================================================
+  let autoStart = 0;
+  function frame(ts) {
+    if (state.auto && state.playing) {
+      if (!autoStart) autoStart = ts;
+      const t = (ts - autoStart) / 1000;
+      // smooth 0..42 sweep (one full climb+fall ~ 12.5s)
+      const s = 21 + 21 * Math.sin(t * 0.5 - Math.PI / 2);
+      setSpeed(s, false);
+    }
+
+    if (state.playing && engine.ctx) {
+      const now = engine.ctx.currentTime;
+      const sch = engine.scheduled;
+      let cur = -1, curT = 0, nextT = 0;
+      for (let i = 0; i < sch.length; i++) {
+        if (sch[i].time <= now) { cur = sch[i].index; curT = sch[i].time; }
+        else { nextT = sch[i].time; break; }
+      }
+      let progress = 0;
+      if (cur >= 0) {
+        const dur = nextT > curT ? (nextT - curT) : rockBeatDuration(state.speed);
+        progress = Math.min(1, Math.max(0, (now - curT) / dur));
+      }
+      updatePlayhead(cur, progress);
+    } else {
+      updatePlayhead(-1, 0);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // =====================================================================
+  //  Events
+  // =====================================================================
+  playBtn.addEventListener('click', togglePlay);
+  stopBtn.addEventListener('click', stop);
+
+  seedInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') regenerate(parseInt(seedInput.value, 10));
+  });
+  seedInput.addEventListener('change', () => regenerate(parseInt(seedInput.value, 10)));
+  $('applyBtn').addEventListener('click', () => regenerate(parseInt(seedInput.value, 10)));
+  $('randomBtn').addEventListener('click', () => regenerate(Math.floor(Math.random() * 9000) + 1));
+  $('seedUp').addEventListener('click', () => regenerate(state.seed + 1));
+  $('seedDown').addEventListener('click', () => regenerate(Math.max(1, state.seed - 1)));
+
+  speedRange.addEventListener('input', () => setSpeed(parseFloat(speedRange.value), true));
+
+  autoDrive.addEventListener('change', () => {
+    state.auto = autoDrive.checked;
+    autoStart = 0;
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && e.target === document.body) {
+      e.preventDefault();
+      togglePlay();
+    }
+  });
+
+  // Recompute playhead geometry on resize
+  window.addEventListener('resize', () => {
+    if (state.currentStep >= 0) updatePlayhead(state.currentStep, 0);
+  });
+
+  // Prevent inspector thrash when leaving the grid
+  rack.addEventListener('mouseleave', () => {
+    state.hoverStep = -1;
+    updateInspector(state.currentStep);
+  });
+
+  // =====================================================================
+  //  Boot
+  // =====================================================================
+  buildLegend();
+  regenerate(1);
+  setSpeed(18, false);
+  requestAnimationFrame(frame);
+})();
+}
+</script>
+</body>
+</html>

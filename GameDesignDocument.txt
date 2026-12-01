@@ -19,7 +19,8 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 - **Full-Screen Showcase & Garage Views (Slowly Rotating Car)**:
   - **After Lap 1**: Opens a full-screen Showcase view (`#stage-menu`) where the **player car rotates slowly** on a front-three-quarter camera angle, with **Next Map** and **Exit** buttons.
   - **After Lap 2**: Opens the **full-screen Garage** (`#stage-menu.garage-mode`) with the rotating player car and color swatches (`#garage-swatches`) to pick a new car color, plus **Continue** (advances to **Night mode (`dusk`)** on the next procedural track) and **Exit**.
-  - **After Lap 4**: Opens the **full-screen Garage** with color swatches plus hat/horn customization (`#garage-custom`), then continues back to Day mode, etc.
+  - **After Lap 3**: Opens the **full-screen Garage** with color swatches plus **car model variant picker** (`#garage-variants`: coupe, hatch, muscle, pickup) to select a new car body shape, plus **Continue** and **Exit**. Colors remain available.
+  - **After Lap 4+**: Opens the **full-screen Garage** with **all car model variants shown side by side** (each in a different color from `CAR_PAINTS`), plus color swatches and hat/horn customization. The camera moves to the selected car when clicking a variant button or color swatch. **Continue** advances using the selected variant/paint.
 - **Steering:** one damped steering value `steer` clamp ±0.42; `u=clamp(pointer+keys,-1,1)`; targetOffset=u·driveHalf; offset damp; lateral-velocity steering; body roll `-steer·0.22`; front-wheel angle `steer·1.05`; same presented pose for car + camera.
 - **No failure + soft edge cushion + gentle car bump:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; `resolveCarBump` gently nudges overlapping cars apart laterally (`carLength * 0.92`, `carWidth * 0.88`) with a soft boing so cars don't pass through one another; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge/barrier hit.
 - Wheel spin from simulated distance; render-only update.
@@ -50,7 +51,7 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 
 ## Race & Seamless Procedural Map Progression
 - The game **does not start** (`stepSim`, `stars`, `traffic`, `racers`, `race` stay parked at `s = 0`/grid) until the Play button (`#go`, Space, or Enter) is pressed and the 3-second countdown clears.
-- **`TARGET_LAPS=1`** completes each track after 1 lap (`RACE_SECONDS=32` safety cap), opening `#stage-menu` (Next Map after odd laps, Garage after even laps) and advancing to `mapSeed + 1` while preserving cumulative stars and `totalLaps`. Lap 1 initializes with a fresh procedural `mapSeed` (`Math.floor(Date.now() % 100000) + 1`) on each load and on Exit.
+- **`TARGET_LAPS=1`** completes each track after 1 lap (`RACE_SECONDS=32` safety cap), opening `#stage-menu` (Next Map after Lap 1; Garage after Laps 2, 3, and 4+) and advancing to `mapSeed + 1` while preserving cumulative stars and `totalLaps`. Lap 1 initializes with a fresh procedural `mapSeed` (`Math.floor(Date.now() % 100000) + 1`) on each load and on Exit.
 
 ## Architecture
 - **Fixed-timestep** `FIXED_DT=1/60`, **`MAX_DT=0.05`** clamp `[0,MAX_DT]`, **`MAX_SUBSTEPS=4`**, **`SPEED_BASE=30`**, **`SPEED_VARIATION=2.0`**, render interpolation `alpha` prev→curr; simulation decoupled from render cadence.
