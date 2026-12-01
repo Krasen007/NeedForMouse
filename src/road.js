@@ -238,6 +238,7 @@ function makeStripGeometry() {
   const geometry = new THREE.BufferGeometry();
   const positions = new Float32Array(STRIP_SAMPLES * 2 * 3);
   const normals = new Float32Array(STRIP_SAMPLES * 2 * 3);
+  const uvs = new Float32Array(STRIP_SAMPLES * 2 * 2);
   for (let i = 0; i < STRIP_SAMPLES * 2; i++) normals[i * 3 + 1] = 1;
 
   const index = [];
@@ -248,12 +249,14 @@ function makeStripGeometry() {
 
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(index);
   return geometry;
 }
 
 function fillStrip(geometry, base, offset, width) {
   const positions = geometry.attributes.position.array;
+  const uvs = geometry.attributes.uv.array;
   const half = width / 2;
 
   for (let i = 0; i < STRIP_SAMPLES; i++) {
@@ -273,9 +276,17 @@ function fillStrip(geometry, base, offset, width) {
     positions[o + 3] = cx + nx * half;
     positions[o + 4] = 0;
     positions[o + 5] = cz + nz * half;
+
+    const uo = i * 4;
+    const vCoord = s * 0.08;
+    uvs[uo] = 0;
+    uvs[uo + 1] = vCoord;
+    uvs[uo + 2] = 1;
+    uvs[uo + 3] = vCoord;
   }
 
   geometry.attributes.position.needsUpdate = true;
+  geometry.attributes.uv.needsUpdate = true;
 }
 
 function makeDashGeometry() {
@@ -332,13 +343,72 @@ function writeDash(positions, o, s0, s1, width) {
 }
 
 export const ROAD_COLORS = {
-  asphalt: 0x4a4f63,
+  asphalt: 0x353947,
   edge: 0x00e5ff,
   dash: 0xfff4d6,
-  duskAsphalt: 0x3d4560,
+  duskAsphalt: 0x262d42,
   duskEdge: 0x7ef3ff,
   duskDash: 0xfff0cc,
 };
+
+function makeWetAsphaltTextures() {
+  if (typeof document === 'undefined') return { map: null, roughnessMap: null };
+  const w = 256;
+  const h = 256;
+  const albedo = document.createElement('canvas');
+  albedo.width = w;
+  albedo.height = h;
+  const actx = albedo.getContext('2d');
+
+  const rough = document.createElement('canvas');
+  rough.width = w;
+  rough.height = h;
+  const rctx = rough.getContext('2d');
+  if (!actx || !rctx) return { map: null, roughnessMap: null };
+
+  // Base dark wet asphalt
+  actx.fillStyle = '#3a3f4e';
+  actx.fillRect(0, 0, w, h);
+  rctx.fillStyle = '#626262';
+  rctx.fillRect(0, 0, w, h);
+
+  // Subtle wet tire-track / puddle streaks along V (road direction)
+  for (let i = 0; i < 48; i++) {
+    const x = hash(i + 101) * w;
+    const rw = 8 + hash(i + 202) * 34;
+    const y = hash(i + 303) * h;
+    const rh = 48 + hash(i + 404) * 140;
+    const isWet = hash(i + 505) > 0.38;
+
+    actx.fillStyle = isWet ? 'rgba(18, 22, 32, 0.28)' : 'rgba(92, 98, 114, 0.14)';
+    actx.fillRect(x, y, rw, rh);
+    actx.fillRect(x, y - h, rw, rh);
+
+    // Glossy puddle = very dark roughness (near 0)
+    rctx.fillStyle = isWet ? 'rgba(12, 12, 12, 0.65)' : 'rgba(145, 145, 145, 0.35)';
+    rctx.fillRect(x, y, rw, rh);
+    rctx.fillRect(x, y - h, rw, rh);
+  }
+
+  // Fine asphalt aggregate grain
+  for (let i = 0; i < 600; i++) {
+    const gx = hash(i * 3 + 11) * w;
+    const gy = hash(i * 3 + 17) * h;
+    const shade = hash(i * 3 + 23) > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    actx.fillStyle = shade;
+    actx.fillRect(gx, gy, 2, 2);
+  }
+
+  const map = new THREE.CanvasTexture(albedo);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(rough);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 8;
+  return { map, roughnessMap };
+}
 
 export function createRoad(scene) {
   let map = activeMap;
@@ -352,9 +422,19 @@ export function createRoad(scene) {
   const islandGeo = makeDashGeometry();
   const arrowGeo = makeDashGeometry();
 
+  const wetTex = makeWetAsphaltTextures();
   const asphalt = new THREE.Mesh(
     asphaltGeo,
-    new THREE.MeshStandardMaterial({ color: ROAD_COLORS.asphalt, roughness: 0.9, metalness: 0.02 }),
+    new THREE.MeshPhysicalMaterial({
+      color: ROAD_COLORS.asphalt,
+      map: wetTex.map,
+      roughnessMap: wetTex.roughnessMap,
+      roughness: 0.34,
+      metalness: 0.16,
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.10,
+      envMapIntensity: 1.65,
+    }),
   );
 
   const edgeMaterial = new THREE.MeshBasicMaterial({ color: ROAD_COLORS.edge, toneMapped: false });
@@ -583,8 +663,9 @@ export function createRoad(scene) {
   function setMode(mode) {
     const dusk = mode === 'dusk';
     asphalt.material.color.setHex(dusk ? ROAD_COLORS.duskAsphalt : ROAD_COLORS.asphalt);
-    asphalt.material.roughness = dusk ? 0.28 : 0.88;
-    asphalt.material.metalness = dusk ? 0.35 : 0.04;
+    asphalt.material.roughness = dusk ? 0.22 : 0.34;
+    asphalt.material.metalness = dusk ? 0.28 : 0.16;
+    asphalt.material.clearcoat = dusk ? 0.95 : 0.88;
     gravelMat.color.setHex(dusk ? 0x6b5f52 : 0xc9ae7e);
     edgeMaterial.color.setHex(dusk ? ROAD_COLORS.duskEdge : ROAD_COLORS.edge);
     dashes.material.color.setHex(dusk ? ROAD_COLORS.duskDash : ROAD_COLORS.dash);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD, CIRCUIT_LENGTH, roadPoint } from './road.js';
+import { ROAD, CIRCUIT_LENGTH, roadPoint, roadYaw } from './road.js';
 import { glowSprite } from './glow.js';
 import { hash } from './rand.js';
 
@@ -12,12 +12,106 @@ const CLOUD_COUNT = 7;
 const PROP_POOL = 20;
 const HELPER_COUNT = 4;
 
-const FOG_DAY = 0xffe2c2;
-const FOG_DUSK = 0x2a2448;
+const FOG_DAY = 0xdaf0fa;
+const FOG_DUSK = 0x221b3d;
 
 const HOUSE_COLORS = [
-  0xffd166, 0xff8fab, 0x8ad2ff, 0xb8f26a, 0xffb26b, 0xc9a7ff, 0x7ee8c0,
+  0xf2a7b0, 0x72c8df, 0xf2dec0, 0x8be0c4, 0xf5c088, 0xc9b2f0, 0xe8b59a,
 ];
+const TOWER_COLORS = [
+  0x5ca4d6, 0xd45b58, 0x88b8d8, 0xe6c89a, 0x4d7ca8, 0x9ac4dc,
+];
+
+function makeBuildingTexture(kind = 'deco') {
+  if (typeof document === 'undefined') return null;
+  const w = 128;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = kind === 'tower' ? '#c8d6e6' : '#f2ede4';
+  ctx.fillRect(0, 0, w, h);
+
+  const cols = kind === 'tower' ? 6 : 4;
+  const rows = kind === 'tower' ? 16 : 8;
+  const padX = kind === 'tower' ? 4 : 6;
+  const padY = kind === 'tower' ? 4 : 8;
+  const cw = w / cols;
+  const rh = h / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const lit = hash(r * 17 + c * 31 + (kind === 'tower' ? 7 : 3)) > 0.72;
+      ctx.fillStyle = kind === 'tower'
+        ? (lit ? '#ffe8a8' : '#233b56')
+        : (lit ? '#ffe39c' : '#2c3044');
+      ctx.fillRect(c * cw + padX, r * rh + padY, cw - padX * 2, rh - padY * 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeBarrierTexture() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#ff4422' : '#f5f7fa';
+    ctx.fillRect(i * 16, 0, 16, 32);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makePalmCrownGeometry(angleOffset = 0, droop = 0.35) {
+  const fronds = 5;
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  let vOffset = 0;
+  for (let f = 0; f < fronds; f++) {
+    const a = angleOffset + (f / fronds) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const px = -sa;
+    const pz = ca;
+    const len = 3.1;
+    const w = 0.55;
+    const y0 = 7.1;
+    const y1 = 7.45 - droop * 0.4;
+    const y2 = 6.55 - droop;
+    const pts = [
+      [0, y0, 0],
+      [ca * len * 0.5 + px * w, y1, sa * len * 0.5 + pz * w],
+      [ca * len * 0.5 - px * w, y1, sa * len * 0.5 - pz * w],
+      [ca * len, y2, sa * len],
+    ];
+    for (const p of pts) {
+      positions.push(p[0], p[1], p[2]);
+      normals.push(0, 1, 0);
+    }
+    indices.push(vOffset, vOffset + 1, vOffset + 3, vOffset, vOffset + 3, vOffset + 2);
+    indices.push(vOffset, vOffset + 3, vOffset + 1, vOffset, vOffset + 2, vOffset + 3);
+    vOffset += 4;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 function smoothstep(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -30,10 +124,10 @@ function makeSky(mode = 'day') {
   const colors = new Float32Array(position.count * 3);
 
   const day = mode === 'day';
-  const top = new THREE.Color(day ? '#3aa8e8' : '#09071a');
-  const mid = new THREE.Color(day ? '#8ce8f5' : '#241046');
-  const horizon = new THREE.Color(day ? '#ffe4b8' : '#b8297c');
-  const below = new THREE.Color(day ? '#5fc49a' : '#141a2e');
+  const top = new THREE.Color(day ? '#167cd6' : '#09071a');
+  const mid = new THREE.Color(day ? '#74d3f7' : '#241046');
+  const horizon = new THREE.Color(day ? '#fff0cb' : '#b8297c');
+  const below = new THREE.Color(day ? '#3f8a88' : '#141a2e');
   const color = new THREE.Color();
 
   for (let i = 0; i < position.count; i++) {
@@ -144,35 +238,48 @@ function makeScenery(scene, getSeed = () => 1) {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6);
-  trunkGeometry.translate(0, 1.3, 0);
-  const pineGeometryA = new THREE.ConeGeometry(1.8, 2.9, 7);
-  pineGeometryA.translate(0, 3.6, 0);
-  const pineGeometryB = new THREE.ConeGeometry(1.35, 2.5, 7);
-  pineGeometryB.translate(0, 5.35, 0);
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.34, 7.2, 6);
+  trunkGeometry.translate(0, 3.6, 0);
+  const pineGeometryA = makePalmCrownGeometry(0.15, 0.2);
+  const pineGeometryB = makePalmCrownGeometry(0.75, 0.55);
+
+  const decoTex = makeBuildingTexture('deco');
+  const towerTex = makeBuildingTexture('tower');
+  const barrierTex = makeBarrierTexture();
 
   const houseGeometry = new THREE.BoxGeometry(1, 1, 1);
-  const roofGeometry = new THREE.ConeGeometry(0.78, 1, 4);
-  roofGeometry.rotateY(Math.PI / 4);
+  const roofGeometry = new THREE.BoxGeometry(1.06, 0.16, 1.06);
 
   const postGeometry = new THREE.CylinderGeometry(0.09, 0.13, 5.2, 6);
   postGeometry.translate(0, 2.6, 0);
   const bulbGeometry = new THREE.SphereGeometry(0.3, 10, 8);
 
-  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-  const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-  const houseMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
-  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x2c2340, roughness: 0.9, flatShading: true });
-  const postMaterial = new THREE.MeshStandardMaterial({ color: 0x1b1a28, roughness: 0.7, metalness: 0.4 });
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x7c5a42, roughness: 0.92, flatShading: true });
+  const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, flatShading: true });
+  const houseMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: decoTex, roughness: 0.72, metalness: 0.08 });
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x3b4458, roughness: 0.75, metalness: 0.15 });
+  const towerMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: towerTex,
+    roughness: 0.24,
+    metalness: 0.72,
+    envMapIntensity: 1.5,
+  });
+  const postMaterial = new THREE.MeshStandardMaterial({ color: 0x1b1a28, roughness: 0.6, metalness: 0.5 });
   const bulbMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 
   const propGeo = new THREE.CylinderGeometry(0.45, 0.55, 0.9, 8);
   propGeo.translate(0, 0.45, 0);
   const propMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
 
-  const barrierGeo = new THREE.BoxGeometry(0.65, 0.85, 2.6);
-  barrierGeo.translate(0, 0.425, 0);
-  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, flatShading: true });
+  const barrierGeo = new THREE.BoxGeometry(0.5, 0.8, 3.4);
+  barrierGeo.translate(0, 0.4, 0);
+  const barrierMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: barrierTex,
+    roughness: 0.52,
+    metalness: 0.15,
+  });
 
   const DEBRIS_POOL = 64;
   const BARRIER_POOL = 40;
@@ -207,17 +314,19 @@ function makeScenery(scene, getSeed = () => 1) {
     return false;
   }
 
+  const TOWER_POOL = 24;
   const trunks = instanced(trunkGeometry, trunkMaterial, TREE_POOL);
   const pinesA = instanced(pineGeometryA, foliageMaterial, TREE_POOL);
   const pinesB = instanced(pineGeometryB, foliageMaterial, TREE_POOL);
   const houses = instanced(houseGeometry, houseMaterial, HOUSE_POOL);
   const roofs = instanced(roofGeometry, roofMaterial, HOUSE_POOL);
+  const towers = instanced(houseGeometry, towerMaterial, TOWER_POOL);
   const posts = instanced(postGeometry, postMaterial, LAMP_POOL);
   const bulbs = instanced(bulbGeometry, bulbMaterial, LAMP_POOL);
   const props = instanced(propGeo, propMat, PROP_POOL);
   const barriers = instanced(barrierGeo, barrierMat, BARRIER_POOL);
 
-  scene.add(trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props, barriers, debris);
+  scene.add(trunks, pinesA, pinesB, houses, roofs, towers, posts, bulbs, props, barriers, debris);
 
   const lampGlows = [];
   for (let i = 0; i < LAMP_POOL; i++) {
@@ -232,16 +341,16 @@ function makeScenery(scene, getSeed = () => 1) {
   function placeTree(px, pz, rotation, scale, squash) {
     const i = trunks.count;
     dummy.position.set(px, 0, pz);
-    dummy.rotation.set(0, rotation, 0);
+    dummy.rotation.set((hash(px * 0.13) - 0.5) * 0.14, rotation, (hash(pz * 0.17) - 0.5) * 0.14);
     dummy.scale.set(scale, scale * squash, scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
     pinesA.setMatrixAt(i, dummy.matrix);
     pinesB.setMatrixAt(i, dummy.matrix);
 
-    color.setHSL(0.33 + hash(px * 0.37) * 0.05, 0.42, 0.22 + hash(pz * 0.21) * 0.12);
+    color.setHSL(0.08 + hash(px * 0.37) * 0.03, 0.34, 0.34 + hash(pz * 0.21) * 0.08);
     trunks.setColorAt(i, color);
-    color.setHSL(0.3 + hash(pz * 0.31) * 0.08, 0.5 + hash(px * 0.13) * 0.12, 0.32 + hash(px + pz) * 0.12);
+    color.setHSL(0.28 + hash(pz * 0.31) * 0.06, 0.58 + hash(px * 0.13) * 0.12, 0.36 + hash(px + pz) * 0.10);
     pinesA.setColorAt(i, color);
     pinesB.setColorAt(i, color);
 
@@ -259,9 +368,9 @@ function makeScenery(scene, getSeed = () => 1) {
     dummy.updateMatrix();
     houses.setMatrixAt(i, dummy.matrix);
 
-    const roofHeight = 1.6 + hash(px * 0.7) * 1.2;
+    const roofHeight = 0.65;
     dummy.position.set(px, height + roofHeight / 2, pz);
-    dummy.scale.set(width * 1.12, roofHeight, depth * 1.12);
+    dummy.scale.set(width * 1.04, roofHeight, depth * 1.04);
     dummy.updateMatrix();
     roofs.setMatrixAt(i, dummy.matrix);
 
@@ -270,6 +379,19 @@ function makeScenery(scene, getSeed = () => 1) {
 
     houses.count = i + 1;
     roofs.count = i + 1;
+  }
+
+  function placeTower(px, pz, rotation, width, depth, height) {
+    if (towers.count >= TOWER_POOL) return;
+    const i = towers.count;
+    dummy.position.set(px, height / 2, pz);
+    dummy.rotation.set(0, rotation, 0);
+    dummy.scale.set(width, height, depth);
+    dummy.updateMatrix();
+    towers.setMatrixAt(i, dummy.matrix);
+    color.set(TOWER_COLORS[Math.floor(hash(px * 0.37 + pz * 0.19) * TOWER_COLORS.length)]);
+    towers.setColorAt(i, color);
+    towers.count = i + 1;
   }
 
   function placeLamp(px, pz, index, hue) {
@@ -405,6 +527,7 @@ function makeScenery(scene, getSeed = () => 1) {
 
     trunks.count = pinesA.count = pinesB.count = 0;
     houses.count = roofs.count = 0;
+    towers.count = 0;
     posts.count = bulbs.count = 0;
     props.count = 0;
     barriers.count = 0;
@@ -423,47 +546,65 @@ function makeScenery(scene, getSeed = () => 1) {
         const seed = k * 13 + (side > 0 ? 5 : 1) + mapSeed * 1000;
         const sProp = k * CHUNK + 3 + hash(seed) * (CHUNK - 6);
 
-        if (hash(seed + 2) < 0.11) {
-          if (houses.count >= HOUSE_POOL) continue;
-          const lateral = side * (21 + hash(seed + 3) * 12);
-          roadPoint(sProp, lateral, point);
-          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 6.5)) {
-            placeHouse(
-              point.x,
-              point.z,
-              hash(seed + 4) * Math.PI * 2,
-              4.4 + hash(seed + 5) * 2.4,
-              4 + hash(seed + 6) * 2.2,
-              2.6 + hash(seed + 7) * 1.4,
-            );
+        if (hash(seed + 2) < 0.24) {
+          if (houses.count < HOUSE_POOL) {
+            const lateral = side * (22 + hash(seed + 3) * 10);
+            roadPoint(sProp, lateral, point);
+            if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 8.5)) {
+              placeHouse(
+                point.x,
+                point.z,
+                roadYaw(sProp),
+                8.5 + hash(seed + 5) * 5.0,
+                9.0 + hash(seed + 6) * 5.0,
+                7.5 + hash(seed + 7) * 7.5,
+              );
+            }
           }
         } else if (trunks.count < TREE_POOL) {
-          const lateral = side * (16 + hash(seed + 8) * 20);
+          const lateral = side * (13.5 + hash(seed + 8) * 14);
           roadPoint(sProp, lateral, point);
-          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.8)) {
+          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.2)) {
             const nearBump = Math.abs(sProp - bumpS) < 6 && Math.sign(lateral) === Math.sign(bumpLateral || lateral);
             const squash = nearBump ? 1 - wobble * 0.12 : 1;
             placeTree(
               point.x,
               point.z,
               hash(seed + 9) * Math.PI * 2,
-              0.8 + hash(seed + 10) * 0.8,
-              0.85 + hash(seed + 11) * 0.4 + (squash - 1) * 0.3,
+              0.9 + hash(seed + 10) * 0.65,
+              0.9 + hash(seed + 11) * 0.35 + (squash - 1) * 0.3,
             );
           }
         }
 
-        if (hash(seed + 12) < 0.55 && trunks.count < TREE_POOL) {
+        if (hash(seed + 12) < 0.65 && trunks.count < TREE_POOL) {
           const s2 = k * CHUNK + hash(seed + 13) * CHUNK;
-          const lateral = side * (26 + hash(seed + 14) * 22);
+          const lateral = side * (18 + hash(seed + 14) * 20);
           roadPoint(s2, lateral, point);
-          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.8)) {
+          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.4)) {
             placeTree(
               point.x,
               point.z,
               hash(seed + 15) * Math.PI * 2,
-              0.65 + hash(seed + 16) * 0.6,
-              0.9 + hash(seed + 17) * 0.3,
+              0.8 + hash(seed + 16) * 0.55,
+              0.92 + hash(seed + 17) * 0.3,
+            );
+          }
+        }
+
+        // Tall Miami glass-and-steel skyscrapers in the mid-ground skyline
+        if (k % 2 === 0 && hash(seed + 23) < 0.45 && towers.count < TOWER_POOL) {
+          const sSky = k * CHUNK + hash(seed + 29) * CHUNK;
+          const latSky = side * (44 + hash(seed + 31) * 42);
+          roadPoint(sSky, latSky, point);
+          if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 16)) {
+            placeTower(
+              point.x,
+              point.z,
+              roadYaw(sSky) + (hash(seed + 37) - 0.5) * 0.3,
+              14 + hash(seed + 41) * 10,
+              14 + hash(seed + 43) * 10,
+              44 + hash(seed + 47) * 68,
             );
           }
         }
@@ -475,28 +616,28 @@ function makeScenery(scene, getSeed = () => 1) {
           roadPoint(sLamp, side * (ROAD.halfWidth + 1.7), point);
           const hue = mode === 'dusk'
             ? ((k / 2) % 2 === 0 ? 0xff2f7e : 0x00e5ff)
-            : ((k / 2) % 2 === 0 ? 0xff4fa3 : 0x4fe3ff);
+            : ((k / 2) % 2 === 0 ? 0xfff3c4 : 0x4fe3ff);
           placeLamp(point.x, point.z, lampIndex, hue);
           lampIndex++;
         }
       }
 
-      if (barriers.count < BARRIER_POOL && hash(k + 57) < 0.75) {
+      if (barriers.count < BARRIER_POOL && hash(k + 57) < 0.85) {
         const side = hash(k + 63) > 0.5 ? 1 : -1;
         const sB = k * CHUNK + 14;
-        const latB = side * (ROAD.driveHalf - 0.15);
+        const latB = side * (ROAD.halfWidth + 0.35);
         const keyB = `b:${k}:${side}`;
         if (!brokenKeys.has(keyB)) {
           roadPoint(sB, latB, point);
           dummy.position.set(point.x, 0, point.z);
-          dummy.rotation.set(0, hash(k * 5 + side) * 0.25, 0);
+          dummy.rotation.set(0, roadYaw(sB), 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           barriers.setMatrixAt(barriers.count, dummy.matrix);
-          color.set(k % 2 === 0 ? 0xff5fa2 : 0xffd23f);
+          color.set(0xffffff);
           barriers.setColorAt(barriers.count, color);
           barriers.count++;
-          destructibles.push({ key: keyB, s: sB, lateral: latB, palette: [0xff5fa2, 0xffd23f, 0xffffff, 0x00e5ff] });
+          destructibles.push({ key: keyB, s: sB, lateral: latB, palette: [0xff4422, 0xffffff, 0xffd23f, 0x00e5ff] });
         }
       }
 
@@ -504,7 +645,7 @@ function makeScenery(scene, getSeed = () => 1) {
         for (const side of [-1, 1]) {
           if (props.count >= PROP_POOL) break;
           const sP = k * CHUNK + 10 + hash(k * 7 + side) * 8;
-          roadPoint(sP, side * (ROAD.halfWidth + 0.8), point);
+          roadPoint(sP, side * (ROAD.halfWidth + 0.9), point);
           dummy.position.set(point.x, 0, point.z);
           dummy.rotation.set(0, hash(k + side) * Math.PI, 0);
           const sc = 0.8 + hash(k * 3 + side) * 0.5;
@@ -518,7 +659,7 @@ function makeScenery(scene, getSeed = () => 1) {
       }
     }
 
-    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, posts, bulbs, props, barriers]) {
+    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, towers, posts, bulbs, props, barriers]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
@@ -660,7 +801,13 @@ export function createWorld(scene) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(3200, 3200),
-    new THREE.MeshStandardMaterial({ color: 0x6fb98a, roughness: 1, metalness: 0 }),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x466d6b,
+      roughness: 0.48,
+      metalness: 0.12,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.25,
+    }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.12;
@@ -694,14 +841,14 @@ export function createWorld(scene) {
     scene.fog.color.setHex(day ? FOG_DAY : FOG_DUSK);
     scene.fog.near = day ? 120 : 90;
     scene.fog.far = day ? 720 : 560;
-    hemi.color.setHex(day ? 0xfff1dc : 0x8ea0ff);
-    hemi.groundColor.setHex(day ? 0x6fb98a : 0x3b5a5a);
-    hemi.intensity = day ? 1.25 : 0.82;
-    key.color.setHex(day ? 0xfff0d0 : 0xbfd0ff);
-    key.intensity = day ? 2.1 : 0.9;
-    rim.color.setHex(day ? 0xbfe0ff : 0x89a8ff);
-    rim.intensity = day ? 0.7 : 0.9;
-    ground.material.color.setHex(day ? 0x6fb98a : 0x466a5e);
+    hemi.color.setHex(day ? 0xfff5e4 : 0x8ea0ff);
+    hemi.groundColor.setHex(day ? 0x466d6b : 0x3b5a5a);
+    hemi.intensity = day ? 1.35 : 0.85;
+    key.color.setHex(day ? 0xfff4dc : 0xbfd0ff);
+    key.intensity = day ? 2.4 : 0.95;
+    rim.color.setHex(day ? 0xbfe6ff : 0x89a8ff);
+    rim.intensity = day ? 0.85 : 0.95;
+    ground.material.color.setHex(day ? 0x466d6b : 0x263848);
 
     scene.remove(sky);
     scene.remove(sun);

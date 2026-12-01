@@ -1,11 +1,16 @@
 import * as THREE from 'three';
-import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH, makeMapConfig, setActiveMapConfig, extraDriveHalfAt } from './road.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ROAD, roadPoint, roadYaw, createRoad, CIRCUIT_LENGTH, makeMapConfig, setActiveMapConfig, extraDriveHalfAt, isOnShortcut } from './road.js';
 import { createCar, CAR, CAR_PAINTS, CAR_HATS } from './car.js';
 import { createWorld } from './world.js';
 import { createStars } from './stars.js';
 import { createAudio } from './audio.js';
 import { createTraffic } from './traffic.js';
 import { createRacers } from './racers.js';
+import { createNfsHud } from './hud.js';
 import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS, TARGET_LAPS } from './race.js';
 import {
   COUNTDOWN_SECONDS, createCountdown, armCountdown, resetCountdown,
@@ -60,6 +65,65 @@ renderer.toneMappingExposure = 1.18;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, aspect(), 0.1, 1600);
+
+// Procedural coastal sky + sun + city reflection map for clearcoat paint & wet asphalt
+function buildCoastalEnvMap() {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    const domeGeo = new THREE.SphereGeometry(40, 24, 16);
+    const pos = domeGeo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const cTop = new THREE.Color('#1a88e5');
+    const cMid = new THREE.Color('#8be0fc');
+    const cHor = new THREE.Color('#fff2cc');
+    const cGnd = new THREE.Color('#2d3e48');
+    const cTmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) / 40;
+      if (y >= 0) {
+        cTmp.copy(cHor).lerp(cMid, Math.min(1, y * 2.5)).lerp(cTop, Math.max(0, (y - 0.2) * 1.25));
+      } else {
+        cTmp.copy(cHor).lerp(cGnd, Math.min(1, -y * 3));
+      }
+      cols[i * 3] = cTmp.r;
+      cols[i * 3 + 1] = cTmp.g;
+      cols[i * 3 + 2] = cTmp.b;
+    }
+    domeGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    envScene.add(new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(3.2, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff8e0 }),
+    );
+    sunOrb.position.set(14, 10, -28);
+    envScene.add(sunOrb);
+    const rt = pmrem.fromScene(envScene, 0.04);
+    pmrem.dispose();
+    return rt.texture;
+  } catch {
+    return null;
+  }
+}
+const envTex = buildCoastalEnvMap();
+if (envTex) scene.environment = envTex;
+
+let composer = null;
+let bloomPass = null;
+try {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth || 1, window.innerHeight || 1),
+    0.34,
+    0.5,
+    0.86,
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+} catch {
+  composer = null;
+}
 
 function aspect() {
   const w = window.innerWidth || 1;
@@ -151,6 +215,9 @@ const traffic = createTraffic(scene, {
 });
 
 const racers = createRacers(scene);
+const nfsHud = createNfsHud();
+let odometerMeters = 0;
+let lastOdoDistance = 0;
 
 /* ---------------- input ---------------- */
 
@@ -538,6 +605,7 @@ function applyMap(seed) {
   stars.setMap?.(map);
   traffic.setMap?.(map);
   racers.setMap?.(map);
+  nfsHud.invalidateTrack();
   audio.setSeed?.(state.mapSeed);
   return map;
 }
@@ -654,6 +722,8 @@ function resize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(w, h);
+  if (composer) composer.setSize(w, h);
+  if (bloomPass) bloomPass.resolution.set(w, h);
 }
 window.addEventListener('resize', resize);
 
@@ -797,7 +867,32 @@ function tick(now) {
   }
   if (race.phase !== 'finished') finishedShown = false;
 
-  renderer.render(scene, camera);
+  const dDist = presented.distance - lastOdoDistance;
+  if (dDist > 0 && dDist < 50) odometerMeters += dDist;
+  lastOdoDistance = presented.distance;
+
+  if (state.started) {
+    const playerYawNow = roadYaw(presented.s) + presented.steer * 0.65;
+    nfsHud.update({
+      playerS: presented.s,
+      playerX: carPoint.x,
+      playerZ: carPoint.z,
+      playerYaw: playerYawNow,
+      speed: presented.speed,
+      totalDistance: odometerMeters,
+      raceTime: race.elapsed,
+      lap: (Number.isFinite(state.laps) ? state.laps : 0) + 1,
+      targetLaps: TARGET_LAPS,
+      racers: racers.getStandings(),
+      shortcutActive: isOnShortcut(presented.s, presented.offset),
+    });
+  }
+
+  if (composer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 resize();

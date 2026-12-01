@@ -9,9 +9,9 @@ import { createCar } from './car.js';
 import { clamp } from './sim.js';
 
 export const RACER_GRID = [
-  { variant: 'hatch', paint: 0xff9a4d, s: 7, lane: -2.7, speed: 29.2, phase: 0.4 },
-  { variant: 'muscle', paint: 0x4fe3ff, s: 7, lane: 2.7, speed: 30.6, phase: 1.9 },
-  { variant: 'pickup', paint: 0xb07bff, s: 13, lane: 0, speed: 28.0, phase: 3.2 },
+  { name: 'Claire', variant: 'hatch', paint: 0xff9a4d, s: 7, lane: -2.7, speed: 29.2, phase: 0.4 },
+  { name: 'Jack', variant: 'muscle', paint: 0x4fe3ff, s: 7, lane: 2.7, speed: 30.6, phase: 1.9 },
+  { name: 'Daryl', variant: 'pickup', paint: 0xb07bff, s: 13, lane: 0, speed: 28.0, phase: 3.2 },
 ];
 
 export const RACER_COUNT = RACER_GRID.length;
@@ -114,6 +114,15 @@ export function createRacers(scene) {
     reset();
   }
 
+  function getStandings() {
+    return slots.map((slot) => ({
+      name: RACER_GRID[slot.index].name,
+      s: slot.s,
+      lane: slot.lane,
+      distance: slot.distance,
+    }));
+  }
+
   reset();
 
   return {
@@ -122,6 +131,7 @@ export function createRacers(scene) {
     update,
     reset,
     setMap,
+    getStandings,
     get poolSize() {
       return slots.length;
     },

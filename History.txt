@@ -73,3 +73,5 @@ User: make the game feel more like racing, the game should start with precount 3
 ---
 [User Request]:
 make the game easy to go full screen or enable mouse lock, also make the game and music more dynamic and fast
+
+i want to make the game look similar to this, use the 3d skill to model the car, also add hud, minimap that is real with the procedural track, and odometer. also the visual fidelity should match the image

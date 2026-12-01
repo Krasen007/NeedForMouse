@@ -50,24 +50,77 @@ body.started #hud {
 
 .hud-left {
   position: absolute;
-  top: max(18px, env(safe-area-inset-top));
-  left: max(20px, env(safe-area-inset-left));
+  top: max(16px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.nfs-rank-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+}
+
+#nfs-pos {
+  font-size: clamp(32px, 4.4vw, 50px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+}
+
+#nfs-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(10, 16, 30, 0.72), rgba(10, 16, 30, 0.25));
+  backdrop-filter: blur(4px);
+}
+
+.lb-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-style: italic;
+  color: rgba(242, 248, 255, 0.92);
+}
+
+.lb-row.is-player {
+  color: #36f3ff;
+  text-shadow: 0 0 8px rgba(0, 229, 255, 0.65);
+}
+
+.lb-rank { width: 12px; opacity: 0.8; }
+.lb-name { flex: 1; }
+.lb-gap { font-variant-numeric: tabular-nums; font-size: 11px; opacity: 0.85; }
+
+.hud-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 #score, #lap-badge {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 22px 9px 16px;
+  gap: 8px;
+  padding: 5px 14px 6px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 3px solid rgba(23, 19, 49, 0.18);
-  box-shadow: 0 8px 26px rgba(10, 6, 30, 0.18);
-  color: #171331;
-  font-size: clamp(26px, 3.6vw, 42px);
+  background: rgba(12, 18, 32, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  font-size: clamp(18px, 2.2vw, 26px);
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -91,16 +144,147 @@ body.started #hud {
   filter: drop-shadow(0 0 8px rgba(255, 180, 0, 0.6));
 }
 
-.hud-actions {
+.hud-right {
   position: absolute;
-  top: max(18px, env(safe-area-inset-top));
-  right: max(20px, env(safe-area-inset-right));
+  top: max(16px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+#nfs-telemetry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+}
+
+.tele-time-lap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+
+#nfs-time {
+  font-size: clamp(22px, 2.8vw, 32px);
+  font-weight: 900;
+}
+
+#nfs-lap {
+  font-size: clamp(14px, 1.8vw, 20px);
+  font-weight: 800;
+  opacity: 0.9;
+}
+
+#nfs-progress {
+  padding-left: 12px;
+  border-left: 2px solid rgba(255, 255, 255, 0.65);
+  font-size: clamp(26px, 3.4vw, 40px);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.hud-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   max-width: calc(100vw - 40px);
   pointer-events: auto;
+}
+
+#minimap-wrap {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: max(18px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+#minimap-canvas {
+  width: clamp(132px, 16vw, 176px);
+  height: clamp(132px, 16vw, 176px);
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.5));
+}
+
+.minimap-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+#tacho-wrap {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(16px, env(safe-area-inset-right));
+  width: clamp(160px, 20vw, 210px);
+  height: clamp(160px, 20vw, 210px);
+  display: grid;
+  place-items: center;
+}
+
+#tacho-canvas {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 20px rgba(0, 212, 255, 0.25));
+}
+
+.tacho-readout {
+  position: absolute;
+  top: 52%;
+  left: 54%;
+  transform: translate(-50%, -32%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  font-variant-numeric: tabular-nums;
+}
+
+#speed-val {
+  font-size: clamp(22px, 2.8vw, 30px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.95;
+}
+
+.speed-unit {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  opacity: 0.75;
+}
+
+#gear-val {
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #36f3ff;
+}
+
+#odo-val {
+  position: absolute;
+  bottom: 8px;
+  left: 54%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(220, 242, 255, 0.88);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hud-btn, #mute {
