@@ -22,7 +22,7 @@ import { createInput } from './input.js';
 import { createSparkleTrail, createConfetti, createSpeedLines, createRain } from './fx.js';
 import {
   FIXED_DT, MAX_DT, MAX_SUBSTEPS, SPEED_BASE,
-  createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp, resolveCarBump,
+  createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp, resolveCarBump, resolveCarPairBump,
 } from './sim.js';
 
 const canvas = document.getElementById('game');
@@ -733,6 +733,24 @@ let curr = snapshot(sim);
       if (curr.time - (state._lastCarBump || 0) > 0.45) {
         audio.boing();
         state._lastCarBump = curr.time;
+      }
+    }
+
+    // Racer vs traffic collision: keep racers from driving through oncoming traffic.
+    // Symmetric nudge apart; skip traffic still fading in.
+    for (const racer of racers.slots) {
+      for (const t of traffic.slots) {
+        if (Number.isFinite(t.fade) && t.fade < 0.3) continue;
+        if (resolveCarPairBump(racer, t, {
+          carLength: CAR.length,
+          carWidth: CAR.width,
+          circuitLength: CIRCUIT_LENGTH,
+        })) {
+          if (curr.time - (state._lastCarBump || 0) > 0.45) {
+            audio.boing();
+            state._lastCarBump = curr.time;
+          }
+        }
       }
     }
 

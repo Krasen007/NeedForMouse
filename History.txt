@@ -80,3 +80,6 @@ make the measurements metric,
 the odometer speed should be more gradual when using the shortcut speed track, the palm trees flicker when rendered sometimes, also i think its a good time to add some sort of collision with the cars next to each other instead of passing trough them, if the user starts the game from night mode all customization options should be unlocked
 
 add procedural visual checkpoints on the track, also a start line and finish line, the racer cars seem to jiggle and are blurry i am not sure why
+---
+[User Request]:
+fix when the racers are colliding with the oncoming traffic they should be colision detection and the racer cars to not drive trough them

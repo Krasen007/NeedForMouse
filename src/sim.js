@@ -194,7 +194,7 @@ export function createStepper(step) {
   };
 }
 
-function signedLoopDelta(a, b, L) {
+export function signedLoopDelta(a, b, L) {
   const half = L * 0.5;
   let d = (a - b + half) % L;
   if (d < 0) d += L;
@@ -234,4 +234,34 @@ export function resolveCarBump(
   }
 
   return bumped;
+}
+
+/**
+ * Symmetric lateral bump separation between any two cars so they physically
+ * nudge apart instead of passing through one another. Both cars are moved
+ * equally; no score/speed effect.
+ */
+export function resolveCarPairBump(
+  a,
+  b,
+  { carLength = 4.4, carWidth = 2.3, circuitLength = 960 } = {},
+) {
+  if (!a || !b || !Number.isFinite(a.s) || !Number.isFinite(a.lane) ||
+      !Number.isFinite(b.s) || !Number.isFinite(b.lane)) return false;
+  const minS = carLength * 0.92;
+  const minLat = carWidth * 0.88;
+  const ds = signedLoopDelta(a.s, b.s, circuitLength);
+  if (Math.abs(ds) >= minS) return false;
+
+  const dLat = a.lane - b.lane;
+  const absLat = Math.abs(dLat);
+  if (absLat >= minLat) return false;
+
+  const pen = minLat - absLat;
+  const dir = absLat > 1e-4 ? Math.sign(dLat) : (a.lane >= b.lane ? 1 : -1);
+  const halfPen = pen * 0.5;
+  const driveLimit = ROAD.driveHalf - 0.3;
+  a.lane = clamp(a.lane + dir * halfPen, -driveLimit, driveLimit);
+  b.lane = clamp(b.lane - dir * halfPen, -driveLimit, driveLimit);
+  return true;
 }
