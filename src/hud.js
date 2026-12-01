@@ -1,45 +1,47 @@
-import * as THREE from 'three';
-import { CIRCUIT_LENGTH, roadPoint, getActiveMapConfig, ROAD } from './road.js';
+import * as THREE from "three";
+import { CIRCUIT_LENGTH, roadPoint, getActiveMapConfig, ROAD } from "./road.js";
 
-const METERS_TO_MPH = 2.23694;
-const METERS_TO_YARDS = 1.09361;
-const METERS_TO_MILES = 0.000621371;
+const METERS_TO_KMH = 3.6;
+const METERS_TO_KM = 0.001;
 
 export function formatOrdinal(pos) {
   const n = Math.max(1, Math.floor(pos));
-  if (n === 1) return '1st';
-  if (n === 2) return '2nd';
-  if (n === 3) return '3rd';
+  if (n === 1) return "1st";
+  if (n === 2) return "2nd";
+  if (n === 3) return "3rd";
   return `${n}th`;
 }
 
 export function formatOdometer(meters) {
   const m = Number.isFinite(meters) && meters > 0 ? meters : 0;
-  const miles = m * METERS_TO_MILES;
-  return `${miles.toFixed(1).padStart(6, '0')} MI`;
+  const km = m * METERS_TO_KM;
+  return `${km.toFixed(1).padStart(6, "0")} KM`;
 }
 
 export function speedToGearAndRpm(speedMps) {
-  const mph = Math.max(0, (Number.isFinite(speedMps) ? speedMps : 0) * METERS_TO_MPH);
-  const thresholds = [0, 26, 48, 68, 88, 110, 140];
+  const kmh = Math.max(
+    0,
+    (Number.isFinite(speedMps) ? speedMps : 0) * METERS_TO_KMH,
+  );
+  const thresholds = [0, 42, 76, 108, 142, 178, 225];
   let gear = 1;
   for (let i = 1; i < thresholds.length; i++) {
-    if (mph >= thresholds[i]) gear = Math.min(6, i + 1);
+    if (kmh >= thresholds[i]) gear = Math.min(6, i + 1);
   }
   const lo = thresholds[gear - 1];
-  const hi = thresholds[gear] || 140;
-  const frac = Math.min(1, Math.max(0, (mph - lo) / Math.max(1, hi - lo)));
+  const hi = thresholds[gear] || 225;
+  const frac = Math.min(1, Math.max(0, (kmh - lo) / Math.max(1, hi - lo)));
   // Keep RPM in lively 3.2..9.4k band while cruising
-  const rpm = mph < 1 ? 0.9 : 3.2 + frac * 5.8;
-  return { mph: Math.round(mph), gear, rpm };
+  const rpm = kmh < 1 ? 0.9 : 3.2 + frac * 5.8;
+  return { kmh: Math.round(kmh), gear, rpm };
 }
 
 export function computeStandings(playerS, racers = []) {
   const ps = Number.isFinite(playerS) ? playerS : 0;
   const entries = [
-    { name: 'You', s: ps, isPlayer: true },
+    { name: "You", s: ps, isPlayer: true },
     ...racers.map((r) => ({
-      name: r.name || 'Racer',
+      name: r.name || "Racer",
       s: Number.isFinite(r.s) ? r.s : 0,
       isPlayer: false,
     })),
@@ -49,12 +51,14 @@ export function computeStandings(playerS, racers = []) {
   return {
     playerRank,
     entries: entries.map((e, idx) => {
-      const diffYards = Math.round((e.s - ps) * METERS_TO_YARDS);
+      const diffMeters = Math.round(e.s - ps);
       return {
         rank: idx + 1,
         name: e.name,
         isPlayer: e.isPlayer,
-        gapText: e.isPlayer ? '' : `${diffYards >= 0 ? '+' : '-'} ${Math.abs(diffYards)} YARDS`,
+        gapText: e.isPlayer
+          ? ""
+          : `${diffMeters >= 0 ? "+" : "-"} ${Math.abs(diffMeters)} M`,
       };
     }),
   };
@@ -112,11 +116,11 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   ctx.clip();
 
   // Dark radar fill
-  ctx.fillStyle = 'rgba(10, 16, 28, 0.78)';
+  ctx.fillStyle = "rgba(10, 16, 28, 0.78)";
   ctx.fillRect(0, 0, size, size);
 
   // Subtle rotating city street-grid lines
-  ctx.strokeStyle = 'rgba(110, 145, 190, 0.16)';
+  ctx.strokeStyle = "rgba(110, 145, 190, 0.16)";
   ctx.lineWidth = 1;
   const gridStep = 40;
   const gx0 = Math.floor((px - 220) / gridStep) * gridStep;
@@ -149,17 +153,17 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
     if (closed) ctx.closePath();
     ctx.strokeStyle = stroke;
     ctx.lineWidth = width;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     ctx.stroke();
   };
 
-  drawPath(track.main, true, 'rgba(0, 0, 0, 0.7)', 8);
-  drawPath(track.main, true, '#d8ff4d', 4.5);
+  drawPath(track.main, true, "rgba(0, 0, 0, 0.7)", 8);
+  drawPath(track.main, true, "#d8ff4d", 4.5);
 
   // Shortcut branches in cyan
   for (const br of track.branches || []) {
-    drawPath(br, false, '#00e5ff', 3);
+    drawPath(br, false, "#00e5ff", 3);
   }
 
   // Rival racer markers
@@ -167,8 +171,8 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   for (const racer of racers) {
     roadPoint(racer.s, racer.lane || 0, pt);
     const [rx, ry] = toMap(pt.x, pt.z);
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#09101d';
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#09101d";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
@@ -177,8 +181,8 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   }
 
   // Player arrow at center pointing up
-  ctx.fillStyle = '#00e5ff';
-  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = "#00e5ff";
+  ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(r, r - 9);
@@ -192,7 +196,7 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   ctx.restore();
 
   // Outer radar ring
-  ctx.strokeStyle = 'rgba(230, 244, 255, 0.85)';
+  ctx.strokeStyle = "rgba(230, 244, 255, 0.85)";
   ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.arc(r, r, r - 3, 0, Math.PI * 2);
@@ -205,30 +209,30 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
   const cy = size * 0.52;
   const radius = size * 0.36;
   const startAngle = Math.PI * 0.75; // 135 deg
-  const endAngle = Math.PI * 2.15;  // 387 deg
+  const endAngle = Math.PI * 2.15; // 387 deg
   const span = endAngle - startAngle;
 
   ctx.clearRect(0, 0, size, size);
 
   // Inner dark dial backing
-  ctx.fillStyle = 'rgba(8, 14, 26, 0.68)';
+  ctx.fillStyle = "rgba(8, 14, 26, 0.68)";
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fill();
 
   // Outer glowing cyan arc (0..7k) + redline arc (7..10k)
   const redSplit = startAngle + span * 0.72;
-  ctx.lineCap = 'round';
+  ctx.lineCap = "round";
   ctx.lineWidth = 7;
-  ctx.strokeStyle = '#00d4ff';
-  ctx.shadowColor = '#00d4ff';
+  ctx.strokeStyle = "#00d4ff";
+  ctx.shadowColor = "#00d4ff";
   ctx.shadowBlur = 12;
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 6, startAngle, redSplit);
   ctx.stroke();
 
-  ctx.strokeStyle = '#ff294d';
-  ctx.shadowColor = '#ff294d';
+  ctx.strokeStyle = "#ff294d";
+  ctx.shadowColor = "#ff294d";
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 6, redSplit + 0.05, endAngle);
   ctx.stroke();
@@ -238,20 +242,26 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
   const nStart = Math.PI * 0.82;
   const nEnd = Math.PI * 1.18;
   ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 18, nStart, nEnd);
   ctx.stroke();
 
-  ctx.strokeStyle = '#38f2ff';
+  ctx.strokeStyle = "#38f2ff";
   ctx.beginPath();
-  ctx.arc(cx, cy, radius + 18, nStart, nStart + (nEnd - nStart) * Math.min(1, Math.max(0, boost)));
+  ctx.arc(
+    cx,
+    cy,
+    radius + 18,
+    nStart,
+    nStart + (nEnd - nStart) * Math.min(1, Math.max(0, boost)),
+  );
   ctx.stroke();
 
   // RPM Ticks 0..10
   ctx.font = 'bold 10px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
     const a = startAngle + t * span;
@@ -259,7 +269,7 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     const sa = Math.sin(a);
     const rOuter = radius - 3;
     const rInner = radius - 10;
-    ctx.strokeStyle = i >= 8 ? '#ff4466' : 'rgba(225, 240, 255, 0.85)';
+    ctx.strokeStyle = i >= 8 ? "#ff4466" : "rgba(225, 240, 255, 0.85)";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(cx + ca * rInner, cy + sa * rInner);
@@ -267,38 +277,45 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     ctx.stroke();
 
     const rNum = radius - 19;
-    ctx.fillStyle = i >= 8 ? '#ff5c77' : 'rgba(225, 240, 255, 0.9)';
+    ctx.fillStyle = i >= 8 ? "#ff5c77" : "rgba(225, 240, 255, 0.9)";
     ctx.fillText(String(i), cx + ca * rNum, cy + sa * rNum);
   }
 
   // Animated RPM needle
-  const rpmFrac = Math.min(1, Math.max(0, (Number.isFinite(rpm) ? rpm : 0) / 10));
+  const rpmFrac = Math.min(
+    1,
+    Math.max(0, (Number.isFinite(rpm) ? rpm : 0) / 10),
+  );
   const needleAngle = startAngle + rpmFrac * span;
-  ctx.strokeStyle = '#ff3355';
+  ctx.strokeStyle = "#ff3355";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(needleAngle) * (radius - 6), cy + Math.sin(needleAngle) * (radius - 6));
+  ctx.lineTo(
+    cx + Math.cos(needleAngle) * (radius - 6),
+    cy + Math.sin(needleAngle) * (radius - 6),
+  );
   ctx.stroke();
 }
 
 export function createNfsHud() {
-  const posEl = document.getElementById('nfs-pos');
-  const standingsEl = document.getElementById('nfs-standings');
-  const timeEl = document.getElementById('nfs-time');
-  const lapEl = document.getElementById('nfs-lap');
-  const progressEl = document.getElementById('nfs-progress');
-  const minimapCanvas = document.getElementById('minimap-canvas');
-  const tachoCanvas = document.getElementById('tacho-canvas');
-  const speedEl = document.getElementById('speed-val');
-  const gearEl = document.getElementById('gear-val');
-  const odoEl = document.getElementById('odo-val');
+  const posEl = document.getElementById("nfs-pos");
+  const standingsEl = document.getElementById("nfs-standings");
+  const timeEl = document.getElementById("nfs-time");
+  const lapEl = document.getElementById("nfs-lap");
+  const progressEl = document.getElementById("nfs-progress");
+  const minimapCanvas = document.getElementById("minimap-canvas");
+  const tachoCanvas = document.getElementById("tacho-canvas");
+  const speedEl = document.getElementById("speed-val");
+  const gearEl = document.getElementById("gear-val");
+  const odoEl = document.getElementById("odo-val");
 
-  const miniCtx = minimapCanvas?.getContext?.('2d') || null;
-  const tachoCtx = tachoCanvas?.getContext?.('2d') || null;
+  const miniCtx = minimapCanvas?.getContext?.("2d") || null;
+  const tachoCtx = tachoCanvas?.getContext?.("2d") || null;
 
   let track = sampleTrackLoop(128);
   let lastSeed = track.seed;
+  let displaySpeed = null;
 
   function invalidateTrack() {
     track = sampleTrackLoop(128);
@@ -311,6 +328,7 @@ export function createNfsHud() {
     playerZ = 0,
     playerYaw = 0,
     speed = 0,
+    dt = 1 / 60,
     totalDistance = 0,
     raceTime = 0,
     lap = 1,
@@ -321,6 +339,12 @@ export function createNfsHud() {
     const activeSeed = getActiveMapConfig()?.seed ?? 1;
     if (activeSeed !== lastSeed) invalidateTrack();
 
+    const rawSpeed = Number.isFinite(speed) ? speed : 0;
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
+    if (displaySpeed === null) displaySpeed = rawSpeed;
+    else
+      displaySpeed += (rawSpeed - displaySpeed) * (1 - Math.exp(-safeDt * 2.2));
+
     // Standings & position
     const standings = computeStandings(playerS, racers);
     if (posEl) posEl.textContent = formatOrdinal(standings.playerRank);
@@ -328,33 +352,54 @@ export function createNfsHud() {
       standingsEl.innerHTML = standings.entries
         .map(
           (e) =>
-            `<div class="lb-row${e.isPlayer ? ' is-player' : ''}">` +
+            `<div class="lb-row${e.isPlayer ? " is-player" : ""}">` +
             `<span class="lb-rank">${e.rank}</span>` +
             `<span class="lb-name">${e.name}</span>` +
             `<span class="lb-gap">${e.gapText}</span>` +
             `</div>`,
         )
-        .join('');
+        .join("");
     }
 
     // Top-right timer, lap, progress
-    if (timeEl) timeEl.textContent = (Number.isFinite(raceTime) ? raceTime : 0).toFixed(2);
-    if (lapEl) lapEl.textContent = `${Math.min(targetLaps, Math.max(1, lap))}/${targetLaps}`;
-    const pct = Math.min(100, Math.max(0, Math.round(((playerS % CIRCUIT_LENGTH) / CIRCUIT_LENGTH) * 100)));
+    if (timeEl)
+      timeEl.textContent = (Number.isFinite(raceTime) ? raceTime : 0).toFixed(
+        2,
+      );
+    if (lapEl)
+      lapEl.textContent = `${Math.min(targetLaps, Math.max(1, lap))}/${targetLaps}`;
+    const pct = Math.min(
+      100,
+      Math.max(
+        0,
+        Math.round(((playerS % CIRCUIT_LENGTH) / CIRCUIT_LENGTH) * 100),
+      ),
+    );
     if (progressEl) progressEl.textContent = `${pct}%`;
 
     // Minimap
     if (miniCtx && minimapCanvas) {
-      renderMinimap(miniCtx, minimapCanvas.width, track, { x: playerX, z: playerZ, yaw: playerYaw }, racers);
+      renderMinimap(
+        miniCtx,
+        minimapCanvas.width,
+        track,
+        { x: playerX, z: playerZ, yaw: playerYaw },
+        racers,
+      );
     }
 
     // Tachometer, speed, gear, odometer
-    const { mph, gear, rpm } = speedToGearAndRpm(speed);
-    if (speedEl) speedEl.textContent = String(mph).padStart(3, '0');
+    const { kmh, gear, rpm } = speedToGearAndRpm(displaySpeed);
+    if (speedEl) speedEl.textContent = String(kmh).padStart(3, "0");
     if (gearEl) gearEl.textContent = String(gear);
     if (odoEl) odoEl.textContent = formatOdometer(totalDistance);
     if (tachoCtx && tachoCanvas) {
-      renderTachometer(tachoCtx, tachoCanvas.width, rpm, shortcutActive ? 1.0 : 0.82);
+      renderTachometer(
+        tachoCtx,
+        tachoCanvas.width,
+        rpm,
+        shortcutActive ? 1.0 : 0.82,
+      );
     }
   }
 

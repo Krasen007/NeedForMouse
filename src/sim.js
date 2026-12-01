@@ -193,3 +193,45 @@ export function createStepper(step) {
     },
   };
 }
+
+function signedLoopDelta(a, b, L) {
+  const half = L * 0.5;
+  let d = (a - b + half) % L;
+  if (d < 0) d += L;
+  return d - half;
+}
+
+/**
+ * Gentle lateral bump separation between the player and nearby cars so cars
+ * physically nudge apart instead of passing through one another.
+ */
+export function resolveCarBump(
+  playerPose,
+  others = [],
+  { carLength = 4.4, carWidth = 2.3, circuitLength = 960 } = {},
+) {
+  if (!playerPose || !Number.isFinite(playerPose.s) || !Number.isFinite(playerPose.offset)) return false;
+  const minS = carLength * 0.92;
+  const minLat = carWidth * 0.88;
+  const driveLimit = ROAD.driveHalf - 0.3;
+  let bumped = false;
+
+  for (const other of others) {
+    if (!other || !Number.isFinite(other.s) || !Number.isFinite(other.lane)) continue;
+    if (Number.isFinite(other.fade) && other.fade < 0.3) continue;
+    const ds = signedLoopDelta(playerPose.s, other.s, circuitLength);
+    if (Math.abs(ds) >= minS) continue;
+
+    const dLat = playerPose.offset - other.lane;
+    const absLat = Math.abs(dLat);
+    if (absLat >= minLat) continue;
+
+    const pen = minLat - absLat;
+    const dir = absLat > 1e-4 ? Math.sign(dLat) : (playerPose.offset >= 0 ? -1 : 1);
+    playerPose.offset = clamp(playerPose.offset + dir * pen * 0.55, -ROAD.driveHalf, ROAD.driveHalf);
+    other.lane = clamp(other.lane - dir * pen * 0.45, -driveLimit, driveLimit);
+    bumped = true;
+  }
+
+  return bumped;
+}

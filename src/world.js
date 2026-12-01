@@ -102,7 +102,6 @@ function makePalmCrownGeometry(angleOffset = 0, droop = 0.35) {
       normals.push(0, 1, 0);
     }
     indices.push(vOffset, vOffset + 1, vOffset + 3, vOffset, vOffset + 3, vOffset + 2);
-    indices.push(vOffset, vOffset + 3, vOffset + 1, vOffset, vOffset + 2, vOffset + 3);
     vOffset += 4;
   }
   const geo = new THREE.BufferGeometry();
@@ -255,7 +254,7 @@ function makeScenery(scene, getSeed = () => 1) {
   const bulbGeometry = new THREE.SphereGeometry(0.3, 10, 8);
 
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x7c5a42, roughness: 0.92, flatShading: true });
-  const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, flatShading: true });
+  const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, flatShading: true, side: THREE.DoubleSide });
   const houseMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: decoTex, roughness: 0.72, metalness: 0.08 });
   const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x3b4458, roughness: 0.75, metalness: 0.15 });
   const towerMaterial = new THREE.MeshStandardMaterial({
@@ -519,7 +518,11 @@ function makeScenery(scene, getSeed = () => 1) {
         dummy.updateMatrix();
         props.setMatrixAt(i, dummy.matrix);
       }
-      if (trunks.count) trunks.instanceMatrix.needsUpdate = true;
+      if (trunks.count) {
+        trunks.instanceMatrix.needsUpdate = true;
+        pinesA.instanceMatrix.needsUpdate = true;
+        pinesB.instanceMatrix.needsUpdate = true;
+      }
       if (props.count) props.instanceMatrix.needsUpdate = true;
       return;
     }

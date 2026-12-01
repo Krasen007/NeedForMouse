@@ -21,7 +21,7 @@ import { createInput } from './input.js';
 import { createSparkleTrail, createConfetti, createSpeedLines, createRain } from './fx.js';
 import {
   FIXED_DT, MAX_DT, MAX_SUBSTEPS, SPEED_BASE,
-  createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp,
+  createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp, resolveCarBump,
 } from './sim.js';
 
 const canvas = document.getElementById('game');
@@ -586,6 +586,11 @@ function startGame() {
   state.speed = SPEED_BASE;
   racers.reset();
   state.started = true;
+  if (mode === 'dusk') {
+    state.unlockPaint = true;
+    state.unlockCustomize = true;
+    updateHudLocks();
+  }
   document.body.classList.add('started');
   if (startEl) startEl.classList.add('hidden');
   audio.start();
@@ -701,6 +706,19 @@ let curr = snapshot(sim);
     world.update(curr.s, curr.time);
     racers.update(dt, curr.s, curr.offset, curr.time);
     traffic.update(dt, curr.s, curr.offset, curr.time);
+
+    const bumped = resolveCarBump(curr, [...racers.slots, ...traffic.slots], {
+      carLength: CAR.length,
+      carWidth: CAR.width,
+      circuitLength: CIRCUIT_LENGTH,
+    });
+    if (bumped) {
+      sim.offset = curr.offset;
+      if (curr.time - (state._lastCarBump || 0) > 0.45) {
+        audio.boing();
+        state._lastCarBump = curr.time;
+      }
+    }
 
     // sync render-facing state (sim speed separate from render FPS)
     state.s = curr.s;
@@ -879,6 +897,7 @@ function tick(now) {
       playerZ: carPoint.z,
       playerYaw: playerYawNow,
       speed: presented.speed,
+      dt: renderDt,
       totalDistance: odometerMeters,
       raceTime: race.elapsed,
       lap: (Number.isFinite(state.laps) ? state.laps : 0) + 1,

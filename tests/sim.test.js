@@ -15,6 +15,7 @@ import {
   stepSim,
   lerpPose,
   snapshot,
+  resolveCarBump,
 } from '../src/sim.js';
 import { ROAD } from '../src/road.js';
 
@@ -132,4 +133,14 @@ test('lerpPose interpolates between snapshots', () => {
   assert.ok(Math.abs(mid.steer - 0.2) < 1e-9);
   assert.equal(lerpPose(a, b, 0).s, 0);
   assert.equal(lerpPose(a, b, 1).s, 10);
+});
+
+test('resolveCarBump gently separates overlapping cars without NaN', () => {
+  const player = { s: 50, offset: 0.2 };
+  const other = { s: 50.5, lane: 0.0, fade: 1 };
+  const bumped = resolveCarBump(player, [other]);
+  assert.equal(bumped, true);
+  assert.ok(player.offset > 0.2, 'player pushed right');
+  assert.ok(other.lane < 0.0, 'other pushed left');
+  assert.ok(Number.isFinite(player.offset) && Number.isFinite(other.lane));
 });

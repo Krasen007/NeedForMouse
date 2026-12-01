@@ -15,32 +15,32 @@ test('formatOrdinal and formatOdometer handle valid and edge inputs', () => {
   assert.equal(formatOrdinal(2), '2nd');
   assert.equal(formatOrdinal(3), '3rd');
   assert.equal(formatOrdinal(4), '4th');
-  assert.equal(formatOdometer(0), '0000.0 MI');
-  assert.equal(formatOdometer(NaN), '0000.0 MI');
-  assert.equal(formatOdometer(1609.344), '0001.0 MI');
+  assert.equal(formatOdometer(0), '0000.0 KM');
+  assert.equal(formatOdometer(NaN), '0000.0 KM');
+  assert.equal(formatOdometer(1000), '0001.0 KM');
 });
 
-test('speedToGearAndRpm maps 30 m/s to ~67 MPH and valid gear/rpm', () => {
+test('speedToGearAndRpm maps 30 m/s to 108 KM/H and valid gear/rpm', () => {
   const res = speedToGearAndRpm(30);
-  assert.equal(res.mph, 67);
+  assert.equal(res.kmh, 108);
   assert.ok(res.gear >= 1 && res.gear <= 6);
   assert.ok(res.rpm > 3 && res.rpm < 10);
   const idle = speedToGearAndRpm(0);
-  assert.equal(idle.mph, 0);
+  assert.equal(idle.kmh, 0);
   assert.equal(idle.gear, 1);
 });
 
-test('computeStandings sorts by progress and computes yard gaps', () => {
+test('computeStandings sorts by progress and computes meter gaps', () => {
   const res = computeStandings(100, [
     { name: 'Claire', s: 120 },
     { name: 'Jack', s: 90 },
   ]);
   assert.equal(res.playerRank, 2);
   assert.equal(res.entries[0].name, 'Claire');
-  assert.match(res.entries[0].gapText, /^\+ \d+ YARDS$/);
+  assert.equal(res.entries[0].gapText, '+ 20 M');
   assert.equal(res.entries[1].isPlayer, true);
   assert.equal(res.entries[1].gapText, '');
-  assert.match(res.entries[2].gapText, /^- \d+ YARDS$/);
+  assert.equal(res.entries[2].gapText, '- 10 M');
 });
 
 test('sampleTrackLoop samples real procedural circuit and branches', () => {

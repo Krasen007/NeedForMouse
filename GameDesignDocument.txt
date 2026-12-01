@@ -21,7 +21,7 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
   - **After Lap 2**: Opens the **full-screen Garage** (`#stage-menu.garage-mode`) with the rotating player car and color swatches (`#garage-swatches`) to pick a new car color, plus **Continue** (advances to **Night mode (`dusk`)** on the next procedural track) and **Exit**.
   - **After Lap 4**: Opens the **full-screen Garage** with color swatches plus hat/horn customization (`#garage-custom`), then continues back to Day mode, etc.
 - **Steering:** one damped steering value `steer` clamp ±0.42; `u=clamp(pointer+keys,-1,1)`; targetOffset=u·driveHalf; offset damp; lateral-velocity steering; body roll `-steer·0.22`; front-wheel angle `steer·1.05`; same presented pose for car + camera.
-- **No failure + soft edge cushion:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge/barrier hit.
+- **No failure + soft edge cushion + gentle car bump:** near `|offset|→driveHalf`, gentle restoring push toward center; clamp stays; `resolveCarBump` gently nudges overlapping cars apart laterally (`carLength * 0.92`, `carWidth * 0.88`) with a soft boing so cars don't pass through one another; **no score loss, no speed loss, no reset, no punishing audio**; car always inside frame. Soft boing + debris burst on edge/barrier hit.
 - Wheel spin from simulated distance; render-only update.
 
 ## Traffic (ghosted, evasive, variable speed)
@@ -60,8 +60,8 @@ A simplified, no-failure Need-for-Speed-inspired toddler/arcade racing game with
 ## UI (NFS Heat-style HUD, real procedural minimap, odometer)
 - Glassmorphic Miami start card with Sun/Moon mode icons and big Play `#go` button.
 - Centered `#race-countdown` / `#race-countdown-value` overlay flashes `3`, `2`, `1`, then lime `GO`; hidden before Play and after the GO flash.
-- **Top-Left**: Bold italic race position (`#nfs-pos`: `1st`..`4th`), live racer leaderboard (`#nfs-standings`: `Claire`, `Jack`, `Daryl`, `You` with `+ / - YARDS` gaps), star counter `#count`, and **lap counter `#lap-badge` / `#lap-num`**.
-- **Top-Right**: Race timer (`#nfs-time`), lap (`#nfs-lap`), track completion (`#nfs-progress`), progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn`) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), **`#fullscreen`** (`F`), **`#lock`** (`L`), and `#mute`.
+- **Top-Left**: Bold italic race position (`#nfs-pos`: `1st`..`4th`), live racer leaderboard (`#nfs-standings`: `Claire`, `Jack`, `Daryl`, `You` with `+ / - M` metric gaps), star counter `#count`, and **lap counter `#lap-badge` / `#lap-num`**.
+- **Top-Right**: Race timer (`#nfs-time`), lap (`#nfs-lap`), track completion (`#nfs-progress`), progressive customization buttons (`#paint-btn`, `#hat-btn`, `#horn-btn` — **all unlocked immediately if starting in Night mode**) with floating swatch/chip trays (`#paint-picker`, `#custom-picker`), **`#fullscreen`** (`F`), **`#lock`** (`L`), and `#mute`.
 - **Bottom-Left**: **Real procedural track minimap** (`#minimap-canvas` inside `#minimap-wrap`, labeled `EDEN SHORES`) sampling `roadPoint` and shortcut `branches` across `CIRCUIT_LENGTH`, rotating with player heading and showing the lime-yellow circuit, cyan shortcuts, rival markers, and player arrow.
-- **Bottom-Right**: **Glowing cyan/redline analog + digital tachometer** (`#tacho-canvas`), digital speed (`#speed-val` MPH), gear (`#gear-val`), nitrous arc, and **live odometer** (`#odo-val` in `MI`).
+- **Bottom-Right**: **Glowing cyan/redline analog + digital tachometer** (`#tacho-canvas`), smoothly damped digital speed (`#speed-val` KM/H) during shortcut speed transitions, gear (`#gear-val`), nitrous arc, and **live metric odometer** (`#odo-val` in `KM`).
 - Docked `#stage-menu` (Next Map / Garage + Exit), **Exit / `Escape` key** opening `#thank-you` ("Thank you for playing!" with browser `#home-btn` and `#play-again-btn`), `#restart` / `#end` preserved for DOM compatibility; custom cursor hidden on leave and during pointer lock; `touch-action:none`.
