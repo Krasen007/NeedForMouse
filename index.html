@@ -35,6 +35,12 @@
         <button id="horn-btn" class="hud-btn" type="button" aria-label="Horn" title="Horn">
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 12h4l8-5v18l-8-5H5z" fill="#171331"/><path d="M21 12c2 1.5 2 6.5 0 8M24 9c3 2.5 3 11.5 0 14" fill="none" stroke="#171331" stroke-width="2"/></svg>
         </button>
+        <button id="fullscreen" class="hud-btn" type="button" aria-label="Go fullscreen" title="Fullscreen (F)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 12V6h6M20 6h6v6M26 20v6h-6M12 26H6v-6"/></svg>
+        </button>
+        <button id="lock" class="hud-btn" type="button" aria-label="Lock mouse" title="Mouse lock (L)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="9" y="5" width="14" height="22" rx="7"/><path d="M16 5v7"/></svg>
+        </button>
         <button id="mute" type="button" aria-label="Turn sound off" title="Sound">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path class="spk" d="M4 12h5l7-6v20l-7-6H4z" />
@@ -45,6 +51,10 @@
       </div>
       <div id="paint-picker" class="picker-tray hidden" aria-label="Car colors"></div>
       <div id="custom-picker" class="picker-tray hidden" aria-label="Car customization"></div>
+    </div>
+
+    <div id="race-countdown" class="race-countdown hidden" aria-live="assertive" aria-atomic="true">
+      <span id="race-countdown-value">3</span>
     </div>
 
     <!-- Full-screen Showcase (Lap 1 Next Map) / Garage (Lap 2+ Color & Custom) -->

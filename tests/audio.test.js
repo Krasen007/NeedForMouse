@@ -1,7 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createAudio } from '../src/audio.js';
+import {
+  createAudio,
+  rockBeatDuration,
+  rockIntensity,
+  ROCK_BPM_BASE,
+  ROCK_BPM_MAX,
+  ROCK_TEMPO_FULL_SPEED,
+} from '../src/audio.js';
+
+test('rock tempo and intensity rise with speed', () => {
+  const slow = rockBeatDuration(0);
+  const fast = rockBeatDuration(ROCK_TEMPO_FULL_SPEED);
+  assert.ok(Math.abs(slow - 60 / ROCK_BPM_BASE / 4) < 1e-12);
+  assert.ok(Math.abs(fast - 60 / ROCK_BPM_MAX / 4) < 1e-12);
+  assert.ok(fast < slow);
+  assert.equal(rockIntensity(-10), 0.35);
+  assert.ok(rockIntensity(ROCK_TEMPO_FULL_SPEED) > rockIntensity(0));
+  assert.equal(rockIntensity(ROCK_TEMPO_FULL_SPEED * 2), 1);
+});
 
 function mockAudioContext() {
   const oscillators = [];

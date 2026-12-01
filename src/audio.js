@@ -13,6 +13,23 @@ const FILTER_Q = 0.7; // lower Q than before
 const FILTER_BASE = 320;
 const FILTER_SPAN = 6;
 const ROCK_SCALE = [82.41, 98.0, 110.0, 123.47, 146.83, 164.81];
+export const ROCK_BPM_BASE = 110;
+export const ROCK_BPM_MAX = 164;
+export const ROCK_TEMPO_FULL_SPEED = 42;
+
+function rockSpeedFactor(speed) {
+  const s = Number.isFinite(speed) ? speed : 0;
+  return Math.min(1, Math.max(0, s / ROCK_TEMPO_FULL_SPEED));
+}
+
+export function rockBeatDuration(speed) {
+  const bpm = ROCK_BPM_BASE + rockSpeedFactor(speed) * (ROCK_BPM_MAX - ROCK_BPM_BASE);
+  return 60 / bpm / 4;
+}
+
+export function rockIntensity(speed) {
+  return 0.35 + rockSpeedFactor(speed) * 0.65;
+}
 
 export function createAudio() {
   let ctx = null;
@@ -28,6 +45,7 @@ export function createAudio() {
   let beatStep = 0;
   let riffSeed = 1;
   let rockPattern = [];
+  let lastSpeed = 0;
 
   function generateRockPattern(seed = 1) {
     const s = Number.isFinite(seed) ? seed : 1;
@@ -129,32 +147,40 @@ export function createAudio() {
   function stepRockTrack(now) {
     if (!ctx || !master || muted) return;
     if (nextBeatTime < now - 0.5) nextBeatTime = now;
+    const energy = rockIntensity(lastSpeed);
+    const beatDuration = rockBeatDuration(lastSpeed);
+    const drive = 0.85 + energy * 0.25;
     while (nextBeatTime < now + 0.22) {
       const idx = beatStep % rockPattern.length;
       const step = rockPattern[idx];
       // Driving rock bassline
-      tone(step.bass, nextBeatTime, 0.17, 'triangle', 0.14);
+      tone(step.bass, nextBeatTime, 0.17, 'triangle', 0.14 * drive);
       // Electric power-chord fifths (root + 5th)
       if (step.chord > 0) {
-        tone(step.chord, nextBeatTime, 0.18, 'square', 0.085);
-        tone(step.chord * 1.498, nextBeatTime, 0.18, 'triangle', 0.09);
+        tone(step.chord, nextBeatTime, 0.18, 'square', 0.085 * drive);
+        tone(step.chord * 1.498, nextBeatTime, 0.18, 'triangle', 0.09 * drive);
+        if (energy > 0.62) tone(step.chord * 1.25, nextBeatTime, 0.14, 'triangle', 0.035 + energy * 0.03);
       }
       // Melodic bridge arpeggio & turnaround lead fill notes
       if (step.lead > 0) {
-        tone(step.lead, nextBeatTime, 0.15, 'triangle', 0.095);
+        tone(step.lead, nextBeatTime, 0.15, 'triangle', 0.095 * drive);
       }
       // Punchy kick on 0, 4, 8, 12; snare on 2, 6, 10, 14; tom/snare drum fill at end of bar 4
       if (step.fill) {
         const tomFreq = 380 - (step.stepInBar - 10) * 42;
-        tone(tomFreq, nextBeatTime, 0.09, 'triangle', 0.12);
-        tone(tomFreq * 0.6, nextBeatTime, 0.08, 'sine', 0.11);
+        tone(tomFreq, nextBeatTime, 0.09, 'triangle', 0.12 * drive);
+        tone(tomFreq * 0.6, nextBeatTime, 0.08, 'sine', 0.11 * drive);
       } else if (idx % 4 === 0) {
-        tone(110, nextBeatTime, 0.1, 'sine', 0.16);
+        tone(110, nextBeatTime, 0.1, 'sine', 0.16 * drive);
+        if (energy > 0.72) tone(80, nextBeatTime, 0.06, 'sine', 0.1 * energy);
       } else if (idx % 4 === 2) {
-        tone(360, nextBeatTime, 0.08, 'square', 0.07);
-        tone(220, nextBeatTime, 0.09, 'triangle', 0.08);
+        tone(360, nextBeatTime, 0.08, 'square', 0.07 * drive);
+        tone(220, nextBeatTime, 0.09, 'triangle', 0.08 * drive);
       }
-      nextBeatTime += 0.21;
+      if (idx % 2 === 1 || energy > 0.82) {
+        tone(1320 + (idx % 4) * 110, nextBeatTime, 0.035, 'triangle', 0.008 + energy * 0.012);
+      }
+      nextBeatTime += beatDuration;
       beatStep++;
     }
   }
@@ -169,6 +195,7 @@ export function createAudio() {
     if (!ctx || !running) return;
     if (ctx.state === 'suspended') ctx.resume();
     const s = Number.isFinite(speed) ? speed : 0;
+    lastSpeed = s;
     const now = ctx.currentTime;
     // gentle pitch tied to speed; monotonic
     oscA.frequency.setTargetAtTime(46 + s * 1.2, now, 0.12);
@@ -274,5 +301,7 @@ export function createAudio() {
     get muted() { return muted; },
     get available() { return available; },
     get running() { return running; },
+    get tempo() { return rockBeatDuration(lastSpeed); },
+    get intensity() { return rockIntensity(lastSpeed); },
   };
 }

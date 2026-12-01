@@ -20,6 +20,143 @@ export const CAR = {
   tireWidth: 0.36,
 };
 
+export const CAR_VARIANTS = ['coupe', 'hatch', 'muscle', 'pickup'];
+
+/**
+ * One measured chassis, four distinct body kits. Wheelbase, track, tire size
+ * and wheel anchors stay shared; only the panel silhouette changes.
+ * Arrays are [width, height, depth, x, y, z].
+ */
+const BODY_STYLES = {
+  coupe: {
+    tub: [2.3, 0.62, 4.35, 0, 0.8, 0],
+    hood: [2.05, 0.24, 1.35, 0, 1.1, -1.45],
+    cabin: [1.86, 0.66, 1.85, 0, 1.4, 0.35],
+    roof: [1.7, 0.14, 1.6, 0, 1.74, 0.35],
+    splitter: [2.2, 0.1, 0.5, 0, 0.48, -2.12],
+    diffuser: [2.1, 0.16, 0.32, 0, 0.52, 2.16],
+    noseZ: -2.16,
+    tailZ: 2.19,
+    headY: 0.98,
+    tailY: 0.98,
+    headX: 0.68,
+    headW: 0.62,
+    headInnerW: 0.5,
+    tailW: 1.6,
+    archX: 1.08,
+    archW: 0.24,
+    archH: 0.24,
+    archD: 1.05,
+    pillars: [[-0.88, 1.44, -0.5], [0.88, 1.44, -0.5]],
+    skirts: { x: 1.17, len: 2.6 },
+    wing: { w: 2, h: 0.09, d: 0.55, y: 1.45, z: 2, postX: 0.72, postY: 1.24, postZ: 1.98 },
+    mirrors: { x: 1.06, y: 1.3, z: -0.1 },
+    stripe: {
+      x: [-0.32, 0.32], y: 1.19, z: -1.45, w: 0.16, h: 0.02, d: 1.3,
+      roofX: [-0.3, 0.3], roofY: 1.82, roofZ: 0.35, roofW: 0.14, roofD: 1.5,
+    },
+    exhaust: { x: [-0.62, 0.62], y: 0.48, z: 2.22, r: 0.09 },
+    hatY: 1.85,
+  },
+  hatch: {
+    tub: [2.14, 0.72, 3.82, 0, 0.84, 0],
+    hood: [1.95, 0.22, 1.02, 0, 1.22, -1.36],
+    cabin: [1.78, 0.8, 1.95, 0, 1.5, 0.28],
+    roof: [1.64, 0.13, 1.72, 0, 1.92, 0.28],
+    splitter: [2, 0.09, 0.44, 0, 0.5, -1.94],
+    diffuser: [1.96, 0.15, 0.3, 0, 0.54, 1.9],
+    noseZ: -1.98,
+    tailZ: 1.94,
+    headY: 1,
+    tailY: 1.03,
+    headX: 0.62,
+    headW: 0.52,
+    headInnerW: 0.42,
+    tailW: 1.42,
+    archX: 1.04,
+    archW: 0.22,
+    archH: 0.22,
+    archD: 0.98,
+    pillars: [[-0.82, 1.56, -0.54], [0.82, 1.56, -0.54]],
+    skirts: { x: 1.08, len: 2.3 },
+    wing: { w: 1.82, h: 0.08, d: 0.38, y: 1.57, z: 1.8, postX: 0.64, postY: 1.42, postZ: 1.78 },
+    mirrors: { x: 0.99, y: 1.42, z: -0.12 },
+    stripe: {
+      x: [-0.28, 0.28], y: 1.31, z: -1.36, w: 0.13, h: 0.02, d: 0.95,
+      roofX: [-0.26, 0.26], roofY: 1.99, roofZ: 0.28, roofW: 0.12, roofD: 1.55,
+    },
+    exhaust: { x: [-0.52, 0.52], y: 0.52, z: 1.96, r: 0.075 },
+    roofRack: { x: 0.58, y: 2.02, z: 0.28, len: 1.35, w: 0.06, h: 0.06 },
+    hatY: 1.96,
+  },
+  muscle: {
+    tub: [2.38, 0.58, 4.66, 0, 0.78, 0],
+    hood: [2.18, 0.22, 1.82, 0, 1.08, -1.62],
+    cabin: [1.8, 0.55, 1.46, 0, 1.32, 0.52],
+    roof: [1.66, 0.12, 1.26, 0, 1.62, 0.52],
+    splitter: [2.28, 0.09, 0.56, 0, 0.46, -2.34],
+    diffuser: [2.2, 0.16, 0.32, 0, 0.52, 2.32],
+    noseZ: -2.38,
+    tailZ: 2.35,
+    headY: 0.94,
+    tailY: 0.96,
+    headX: 0.72,
+    headW: 0.66,
+    headInnerW: 0.54,
+    tailW: 1.82,
+    archX: 1.14,
+    archW: 0.28,
+    archH: 0.26,
+    archD: 1.1,
+    pillars: [[-0.84, 1.37, -0.16], [0.84, 1.37, -0.16]],
+    skirts: { x: 1.21, len: 2.8 },
+    wing: { w: 2.12, h: 0.1, d: 0.64, y: 1.36, z: 2.18, postX: 0.78, postY: 1.15, postZ: 2.16 },
+    mirrors: { x: 1.1, y: 1.21, z: 0.1 },
+    stripe: {
+      x: [-0.36, 0.36], y: 1.17, z: -1.62, w: 0.18, h: 0.02, d: 1.7,
+      roofX: [-0.32, 0.32], roofY: 1.69, roofZ: 0.52, roofW: 0.16, roofD: 1.15,
+    },
+    exhaust: { x: [-0.82, 0.82], y: 0.46, z: 2.4, r: 0.11 },
+    hoodScoop: { w: 0.86, h: 0.11, d: 0.62, y: 1.16, z: -1.35 },
+    hatY: 1.74,
+  },
+  pickup: {
+    tub: [2.24, 0.68, 4.52, 0, 0.84, 0],
+    hood: [2, 0.22, 1.28, 0, 1.15, -1.58],
+    cabin: [1.82, 0.74, 1.62, 0, 1.48, -0.18],
+    roof: [1.68, 0.13, 1.42, 0, 1.9, -0.18],
+    splitter: [2.08, 0.09, 0.46, 0, 0.52, -2.22],
+    diffuser: [2.04, 0.16, 0.32, 0, 0.55, 2.22],
+    noseZ: -2.26,
+    tailZ: 2.24,
+    headY: 1.02,
+    tailY: 1.03,
+    headX: 0.66,
+    headW: 0.56,
+    headInnerW: 0.46,
+    tailW: 1.5,
+    archX: 1.09,
+    archW: 0.24,
+    archH: 0.24,
+    archD: 1.02,
+    pillars: [[-0.84, 1.52, -0.82], [0.84, 1.52, -0.82]],
+    skirts: { x: 1.12, len: 2.4 },
+    wing: null,
+    mirrors: { x: 1.12, y: 1.38, z: -0.52 },
+    stripe: {
+      x: [-0.3, 0.3], y: 1.27, z: -1.58, w: 0.14, h: 0.02, d: 1.12,
+      roofX: [-0.28, 0.28], roofY: 1.97, roofZ: -0.18, roofW: 0.12, roofD: 1.2,
+    },
+    exhaust: { x: [0.7], y: 0.52, z: 2.3, r: 0.085 },
+    bed: {
+      floor: [1.72, 0.08, 1.45, 0, 1.18, 1.33],
+      railX: 0.82, railY: 1.24, railZ: 1.33, railLen: 1.55,
+      tailgate: [1.74, 0.2, 0.08, 0, 1.16, 2.26],
+    },
+    hatY: 1.95,
+  },
+};
+
 /** Capped gentle under-car sparkle. */
 export const SPARKLE_CAP = 0.5;
 export const SPARKLE_POOL = 8;
@@ -34,9 +171,12 @@ function rounded(w, h, d, radius = 0.1, segments = 3) {
 export const CAR_PAINTS = [0xff2f7e, 0x4fe3ff, 0xffd23f, 0x7ee8c0, 0xb07bff, 0xff8fab];
 export const CAR_HATS = ['none', 'star', 'heart', 'flower'];
 
-export function createCar(scene, { detail = 'player', paint: paintColor } = {}) {
-  const traffic = detail === 'traffic';
-  const seg = traffic ? 1 : 3;
+export function createCar(scene, { detail = 'player', paint: paintColor, variant = 'coupe' } = {}) {
+  const lowDetail = detail === 'traffic';
+  const playerOnly = detail === 'player';
+  const model = CAR_VARIANTS.includes(variant) ? variant : 'coupe';
+  const style = BODY_STYLES[model];
+  const seg = lowDetail ? 1 : 3;
 
   const root = new THREE.Group();
   const visual = new THREE.Group();
@@ -44,7 +184,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   scene.add(root);
 
   const paint = new THREE.MeshStandardMaterial({
-    color: paintColor ?? (traffic ? 0x7ee8c0 : CAR_PAINTS[0]),
+    color: paintColor ?? (lowDetail ? 0x7ee8c0 : CAR_PAINTS[0]),
     roughness: 0.34,
     metalness: 0.18,
   });
@@ -79,63 +219,89 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     return mesh;
   }
 
-  // Main tub, bonnet and deck.
-  add(rounded(CAR.width, 0.62, CAR.length - 0.05, 0.18, seg), paint, 0, 0.8, 0);
-  add(rounded(2.05, 0.24, 1.35, 0.09, seg), paint, 0, 1.1, -1.45);
-
-  // Greenhouse set into the tub, with a painted roof skin (roofline preserved).
-  add(rounded(1.86, 0.66, 1.85, 0.15, seg), glass, 0, 1.4, 0.35);
-  add(rounded(1.7, 0.14, 1.6, 0.055, seg), paint, 0, 1.74, 0.35);
-
-  // Splitter / diffuser keep the silhouette low and wide.
-  add(rounded(2.2, 0.1, 0.5, 0.04, seg), accent, 0, 0.48, -2.12);
-  add(rounded(2.1, 0.16, 0.32, 0.05, seg), trim, 0, 0.52, 2.16);
-
-  if (!traffic) {
-    // Skirts, rear wing, mirrors, racing stripes, exhaust.
-    add(rounded(0.16, 0.12, 2.6, 0.05), accent, -1.17, 0.5, 0);
-    add(rounded(0.16, 0.12, 2.6, 0.05), accent, 1.17, 0.5, 0);
-    add(rounded(2.0, 0.09, 0.55, 0.035), paint, 0, 1.45, 2.0);
-    add(rounded(0.12, 0.35, 0.12, 0.03), trim, -0.72, 1.24, 1.98);
-    add(rounded(0.12, 0.35, 0.12, 0.03), trim, 0.72, 1.24, 1.98);
-    add(rounded(0.3, 0.12, 0.14, 0.04), accent, -1.06, 1.3, -0.1);
-    add(rounded(0.3, 0.12, 0.14, 0.04), accent, 1.06, 1.3, -0.1);
-    add(new THREE.BoxGeometry(0.16, 0.02, 1.3), accent, -0.32, 1.19, -1.45);
-    add(new THREE.BoxGeometry(0.16, 0.02, 1.3), accent, 0.32, 1.19, -1.45);
-    add(new THREE.BoxGeometry(0.14, 0.02, 1.5), accent, -0.3, 1.82, 0.35);
-    add(new THREE.BoxGeometry(0.14, 0.02, 1.5), accent, 0.3, 1.82, 0.35);
-    const exhaustGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.2, 8);
-    exhaustGeo.rotateX(Math.PI / 2);
-    for (const x of [-0.62, 0.62]) {
-      const tip = new THREE.Mesh(exhaustGeo, trim);
-      tip.position.set(x, 0.48, 2.22);
-      visual.add(tip);
-    }
-    // Fender arch flares & A-pillar windshield surround (model-procedural-3d-cars)
-    for (const x of [-1.08, 1.08]) {
-      for (const z of [-CAR.wheelbase / 2, CAR.wheelbase / 2]) {
-        add(rounded(0.24, 0.24, 1.05, 0.06, 2), trim, x, 0.68, z);
-      }
-    }
-    add(rounded(0.08, 0.48, 0.08, 0.02, 2), trim, -0.88, 1.44, -0.5);
-    add(rounded(0.08, 0.48, 0.08, 0.02, 2), trim, 0.88, 1.44, -0.5);
+  function bodyPart(part, material, radius = 0.1, detailSeg = seg) {
+    const [w, h, d, x, y, z] = part;
+    return add(rounded(w, h, d, radius, detailSeg), material, x, y, z);
   }
 
-  // Lamps sit in dark housings with a bright inner element (headlamp signature kept).
-  add(rounded(0.62, 0.17, 0.09, 0.035, seg), trim, -0.68, 0.98, -2.16);
-  add(rounded(0.62, 0.17, 0.09, 0.035, seg), trim, 0.68, 0.98, -2.16);
-  add(rounded(0.5, 0.1, 0.07, 0.03, seg), headlight, -0.68, 0.98, -2.2);
-  add(rounded(0.5, 0.1, 0.07, 0.03, seg), headlight, 0.68, 0.98, -2.2);
-  add(rounded(1.6, 0.1, 0.07, 0.03, seg), taillight, 0, 0.98, 2.19);
+  bodyPart(style.tub, paint, 0.18);
+  bodyPart(style.hood, paint, 0.09);
+  bodyPart(style.cabin, glass, 0.15);
+  bodyPart(style.roof, paint, 0.055);
+  bodyPart(style.splitter, accent, 0.04);
+  bodyPart(style.diffuser, trim, 0.05);
+
+  if (!lowDetail) {
+    for (const x of [-style.skirts.x, style.skirts.x]) {
+      add(rounded(0.16, 0.12, style.skirts.len, 0.05), accent, x, 0.5, 0);
+    }
+    if (style.wing) {
+      add(rounded(style.wing.w, style.wing.h, style.wing.d, 0.035), paint, 0, style.wing.y, style.wing.z);
+      for (const x of [-style.wing.postX, style.wing.postX]) {
+        add(rounded(0.12, 0.35, 0.12, 0.03), trim, x, style.wing.postY, style.wing.postZ);
+      }
+    }
+    for (const x of [-style.mirrors.x, style.mirrors.x]) {
+      add(rounded(0.3, 0.12, 0.14, 0.04), accent, x, style.mirrors.y, style.mirrors.z);
+    }
+    for (const x of style.stripe.x) {
+      add(new THREE.BoxGeometry(style.stripe.w, style.stripe.h, style.stripe.d), accent, x, style.stripe.y, style.stripe.z);
+    }
+    for (const x of style.stripe.roofX) {
+      add(new THREE.BoxGeometry(style.stripe.roofW, style.stripe.h, style.stripe.roofD), accent, x, style.stripe.roofY, style.stripe.roofZ);
+    }
+
+    const exhaustGeo = new THREE.CylinderGeometry(style.exhaust.r, style.exhaust.r, 0.2, 8);
+    exhaustGeo.rotateX(Math.PI / 2);
+    for (const x of style.exhaust.x) {
+      const tip = new THREE.Mesh(exhaustGeo, trim);
+      tip.position.set(x, style.exhaust.y, style.exhaust.z);
+      visual.add(tip);
+    }
+
+    for (const x of [-style.archX, style.archX]) {
+      for (const z of [-CAR.wheelbase / 2, CAR.wheelbase / 2]) {
+        add(rounded(style.archW, style.archH, style.archD, 0.06, 2), trim, x, 0.68, z);
+      }
+    }
+    for (const [x, y, z] of style.pillars) {
+      add(rounded(0.08, 0.48, 0.08, 0.02, 2), trim, x, y, z);
+    }
+
+    if (style.roofRack) {
+      const rack = style.roofRack;
+      for (const x of [-rack.x, rack.x]) {
+        add(rounded(rack.w, rack.h, rack.len, 0.02, 2), trim, x, rack.y, rack.z);
+      }
+    }
+    if (style.hoodScoop) {
+      const scoop = style.hoodScoop;
+      add(rounded(scoop.w, scoop.h, scoop.d, 0.04, 2), trim, 0, scoop.y, scoop.z);
+    }
+    if (style.bed) {
+      const bed = style.bed;
+      bodyPart(bed.floor, trim, 0.03);
+      for (const x of [-bed.railX, bed.railX]) {
+        add(rounded(0.08, 0.12, bed.railLen, 0.03, 2), paint, x, bed.railY, bed.railZ);
+      }
+      bodyPart(bed.tailgate, paint, 0.025);
+    }
+  }
+
+  add(rounded(style.headW, 0.17, 0.09, 0.035, seg), trim, -style.headX, style.headY, style.noseZ);
+  add(rounded(style.headW, 0.17, 0.09, 0.035, seg), trim, style.headX, style.headY, style.noseZ);
+  add(rounded(style.headInnerW, 0.1, 0.07, 0.03, seg), headlight, -style.headX, style.headY, style.noseZ - 0.04);
+  add(rounded(style.headInnerW, 0.1, 0.07, 0.03, seg), headlight, style.headX, style.headY, style.noseZ - 0.04);
+  add(rounded(style.tailW, 0.1, 0.07, 0.03, seg), taillight, 0, style.tailY, style.tailZ);
 
   const headBeams = [];
-  if (!traffic) {
+  if (!lowDetail) {
     const headGlowL = glowSprite(0xfff0bd, 1.7, 0.9);
-    headGlowL.position.set(-0.68, 0.98, -2.28);
+    headGlowL.position.set(-style.headX, style.headY, style.noseZ - 0.12);
     const headGlowR = glowSprite(0xfff0bd, 1.7, 0.9);
-    headGlowR.position.set(0.68, 0.98, -2.28);
+    headGlowR.position.set(style.headX, style.headY, style.noseZ - 0.12);
     const tailGlow = glowSprite(0xff2a4e, 2.1, 0.8);
-    tailGlow.position.set(0, 0.98, 2.3);
+    tailGlow.position.set(0, style.tailY, style.tailZ + 0.11);
     visual.add(headGlowL, headGlowR, tailGlow);
 
     const beamGeo = new THREE.ConeGeometry(1.6, 9, 14, 1, true);
@@ -149,9 +315,9 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
       side: THREE.DoubleSide,
       toneMapped: false,
     });
-    for (const x of [-0.68, 0.68]) {
+    for (const x of [-style.headX, style.headX]) {
       const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(x, 0.72, -6.7);
+      beam.position.set(x, style.headY - 0.26, style.noseZ - 4.54);
       beam.visible = false;
       visual.add(beam);
       headBeams.push(beam);
@@ -159,10 +325,10 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   }
 
   // Wheels: shared geometry, per-corner pivot for steering + spin group; anchors = CAR.
-  const tireSeg = traffic ? 12 : 20;
+  const tireSeg = lowDetail ? 12 : 20;
   const tireGeo = new THREE.CylinderGeometry(CAR.tireRadius, CAR.tireRadius, CAR.tireWidth, tireSeg);
   tireGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, CAR.tireWidth + 0.02, traffic ? 8 : 12);
+  const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, CAR.tireWidth + 0.02, lowDetail ? 8 : 12);
   rimGeo.rotateZ(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(0.1, 0.1, CAR.tireWidth + 0.05, 8);
   hubGeo.rotateZ(Math.PI / 2);
@@ -180,7 +346,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     spin.add(new THREE.Mesh(tireGeo, rubber));
     spin.add(new THREE.Mesh(rimGeo, rim));
     spin.add(new THREE.Mesh(hubGeo, accent));
-    if (!traffic) {
+    if (!lowDetail) {
       const rotor = new THREE.Mesh(rotorGeo, rotorMat);
       spin.add(rotor);
     }
@@ -195,7 +361,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
   addWheel(halfTrack, halfBase, false);
 
   const hatGroup = new THREE.Group();
-  hatGroup.position.set(0, 1.85, 0.2);
+  hatGroup.position.set(0, style.hatY, 0.2);
   visual.add(hatGroup);
   const hatMat = new THREE.MeshStandardMaterial({ color: 0xfff06a, roughness: 0.45, metalness: 0.1, emissive: 0x332200, emissiveIntensity: 0.2 });
   const heartMat = new THREE.MeshStandardMaterial({ color: 0xff5fa2, roughness: 0.45, metalness: 0.1 });
@@ -275,7 +441,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
 
   // Bounded under-car sparkle pool (reuses glowTexture); intensity from steer + lateral velocity; capped.
   const sparklePool = [];
-  if (!traffic) {
+  if (playerOnly) {
     for (let i = 0; i < SPARKLE_POOL; i++) {
       const s = glowSprite(0xfff0bd, 0.7, 0);
       s.renderOrder = 2;
@@ -286,7 +452,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
 
   // Animated raindrops on the car body during night rain
   const rainDrops = [];
-  if (!traffic) {
+  if (playerOnly) {
     const dropGeo = new THREE.SphereGeometry(0.032, 6, 4);
     const dropMat = new THREE.MeshBasicMaterial({ color: 0xd4f7ff, transparent: true, opacity: 0.78, toneMapped: false });
     for (let i = 0; i < 16; i++) {
@@ -401,7 +567,8 @@ export function createCar(scene, { detail = 'player', paint: paintColor } = {}) 
     get sparkleIntensity() { return sparkleIntensity; },
     get spinAngle() { return spinAngle; },
     paint,
-    detail: traffic ? 'traffic' : 'player',
+    detail,
+    variant: model,
     sparklePoolSize: sparklePool.length,
   };
 }

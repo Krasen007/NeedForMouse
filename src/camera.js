@@ -6,8 +6,8 @@ import { clampDt } from './sim.js';
 export const CAM_BACK = 9.5;
 export const CAM_HEIGHT = 5.0;
 export const LOOK_AHEAD = 15;
-export const FOV = 62;
-export const SPEED_FOV_MAX = 6;
+export const FOV = 64;
+export const SPEED_FOV_MAX = 10;
 
 export const CAM_OFFSET_SHARE = 0.45;
 export const LOOK_OFFSET_SHARE = 0.32;
@@ -98,7 +98,7 @@ export function applyCamera(camera, rig, { speed = 0, baseFov = FOV } = {}) {
   camera.position.copy(rig.camPosition);
   camera.lookAt(rig.camLook);
   const safeSpeed = Number.isFinite(speed) ? speed : 0;
-  const t = Math.min(1, Math.max(0, (safeSpeed - 20) / 12));
+  const t = Math.min(1, Math.max(0, (safeSpeed - 18) / 20));
   camera.fov = baseFov + t * SPEED_FOV_MAX;
   camera.updateProjectionMatrix();
   return camera;

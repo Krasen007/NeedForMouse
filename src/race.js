@@ -3,7 +3,7 @@
  * or when RACE_SECONDS elapses as a safety cap. Fixed-step elapsed; no
  * punishment; no game-over; restartRace resets for a new race. No NaN.
  */
-export const RACE_SECONDS = 40;
+export const RACE_SECONDS = 32;
 export const TARGET_LAPS = 1;
 
 export function createRace({ targetLaps = TARGET_LAPS, seconds = RACE_SECONDS } = {}) {

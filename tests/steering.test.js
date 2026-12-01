@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
-import { CAR, createCar, SPARKLE_CAP, SPARKLE_POOL } from '../src/car.js';
+import { CAR, CAR_VARIANTS, createCar, SPARKLE_CAP, SPARKLE_POOL } from '../src/car.js';
 
 function makeCar(opts) {
   return createCar(new THREE.Scene(), opts);
@@ -72,6 +72,21 @@ test('traffic detail: shared CAR, reduced detail, keeps roofline + headlamp + wh
   assert.ok(Number.isFinite(t.group.rotation.y));
   // traffic has no under-car sparkle pool but still works
   assert.equal(t.sparklePoolSize, 0);
+});
+
+test('four visual car variants share CAR anchors; racer keeps full body without player effects', () => {
+  assert.deepEqual(CAR_VARIANTS, ['coupe', 'hatch', 'muscle', 'pickup']);
+  for (const variant of CAR_VARIANTS) {
+    const car = makeCar({ variant, detail: 'racer', paint: 0x4fe3ff });
+    assert.equal(car.variant, variant);
+    assert.equal(car.detail, 'racer');
+    assert.equal(car.sparklePoolSize, 0);
+    car.update({ speed: 24, dt: 1 / 60, time: 1, distance: 1, steer: 0.2 });
+    assert.ok(Number.isFinite(car.group.rotation.y));
+    assert.ok(Number.isFinite(car.spinAngle));
+    assert.ok(car.group.children.length > 0);
+  }
+  assert.equal(makeCar({ variant: 'unknown' }).variant, 'coupe');
 });
 
 test('no Math.random in car', async () => {

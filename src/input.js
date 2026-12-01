@@ -8,6 +8,7 @@ import { clamp } from './sim.js';
 
 /** Outer band (fraction of width) that counts as forgiving full-lock edge. */
 export const POINTER_EDGE_ZONE = 0.08;
+export const POINTER_LOCK_GAIN = 1.6;
 
 export const KEY_LEFT = ['ArrowLeft', 'a', 'A'];
 export const KEY_RIGHT = ['ArrowRight', 'd', 'D'];
@@ -32,6 +33,12 @@ export function pointerToU(clientX, width, edgeZone = POINTER_EDGE_ZONE) {
   return clampU(scaled);
 }
 
+export function pointerLockDeltaU(dx, width, gain = POINTER_LOCK_GAIN) {
+  if (!Number.isFinite(dx) || !Number.isFinite(width) || width <= 0) return 0;
+  const g = Number.isFinite(gain) && gain > 0 ? gain : POINTER_LOCK_GAIN;
+  return (dx / (width * 0.5)) * g;
+}
+
 /** Combine pointer + keyboard into u in [-1,1]; always finite. */
 export function combineU(pointerU, keySteer) {
   return clampU((Number.isFinite(pointerU) ? pointerU : 0) + (Number.isFinite(keySteer) ? keySteer : 0));
@@ -48,9 +55,11 @@ export function createInput() {
     keySteer: 0,
     hidden: false,
     hasPointer: false,
+    pointerLocked: false,
   };
 
   function setPointer(clientX, width, pointerType = 'mouse') {
+    if (state.pointerLocked) return state.pointerU;
     const u = pointerToU(clientX, width);
     // Non-finite clientX/width -> keep last (no erratic jump).
     if (Number.isFinite(clientX) && Number.isFinite(width) && width > 0) {
@@ -66,8 +75,31 @@ export function createInput() {
     return state.pointerU;
   }
 
+  function setPointerLocked(locked) {
+    state.pointerLocked = locked === true;
+    state.pointerU = 0;
+    state.lastPointerU = 0;
+    state.pointerType = 'mouse';
+    state.touching = false;
+    state.hasPointer = state.pointerLocked;
+    state.active = state.pointerLocked;
+    return state.pointerLocked;
+  }
+
+  function moveLocked(dx, width) {
+    if (!state.pointerLocked) return state.pointerU;
+    if (!Number.isFinite(dx) || !Number.isFinite(width) || width <= 0) return state.pointerU;
+    const next = clampU(state.pointerU + pointerLockDeltaU(dx, width));
+    state.pointerU = next;
+    state.lastPointerU = next;
+    state.active = true;
+    state.hasPointer = true;
+    return next;
+  }
+
   /** pointerleave / pointercancel: hold last value, mark inactive; no snap. */
   function pointerLeave() {
+    if (state.pointerLocked) return state.pointerU;
     state.active = false;
     state.touching = false;
     // hold last pointerU (no snap to center or edge)
@@ -75,6 +107,7 @@ export function createInput() {
   }
 
   function pointerCancel() {
+    if (state.pointerLocked) return state.pointerU;
     state.active = false;
     state.touching = false;
     return state.pointerU;
@@ -103,6 +136,7 @@ export function createInput() {
     clearKeys();
     state.active = false;
     state.touching = false;
+    state.pointerLocked = false;
   }
 
   /** visibilitychange; when hidden, clear keys + inactive. Returns hidden. */
@@ -112,6 +146,7 @@ export function createInput() {
       clearKeys();
       state.active = false;
       state.touching = false;
+      state.pointerLocked = false;
     }
     return state.hidden;
   }
@@ -132,6 +167,7 @@ export function createInput() {
     state.pointerType = 'mouse';
     state.touching = false;
     state.hasPointer = false;
+    state.pointerLocked = false;
     clearKeys();
     state.hidden = false;
   }
@@ -139,6 +175,8 @@ export function createInput() {
   return {
     state,
     setPointer,
+    setPointerLocked,
+    moveLocked,
     pointerLeave,
     pointerCancel,
     pointerEnter,

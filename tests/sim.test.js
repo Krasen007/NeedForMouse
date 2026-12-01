@@ -6,6 +6,7 @@ import {
   MAX_DT,
   MAX_SUBSTEPS,
   SPEED_BASE,
+  SPEED_VARIATION,
   EDGE_CUSHION_START,
   clamp,
   clampDt,
@@ -21,7 +22,7 @@ test('fixed-step constants', () => {
   assert.equal(FIXED_DT, 1 / 60);
   assert.equal(MAX_DT, 0.05);
   assert.equal(MAX_SUBSTEPS, 4);
-  assert.equal(SPEED_BASE, 24);
+  assert.equal(SPEED_BASE, 30);
 });
 
 test('clamp + clampDt', () => {
@@ -51,7 +52,7 @@ test('stepSim never produces NaN and clamps offset', () => {
   // hard right + cushion -> not pinned at the edge
   assert.ok(s.offset < ROAD.driveHalf);
   // no speed loss for edge
-  assert.ok(s.speed >= SPEED_BASE - 1.0001 && s.speed <= SPEED_BASE + 1.0001);
+  assert.ok(s.speed >= SPEED_BASE - SPEED_VARIATION - 1e-9 && s.speed <= SPEED_BASE + SPEED_VARIATION + 1e-9);
 });
 
 test('soft edge cushion returns toward center, never penalizes', () => {
@@ -63,7 +64,7 @@ test('soft edge cushion returns toward center, never penalizes', () => {
   assert.ok(first.offset < s.offset, `expected offset to fall, got ${first.offset} from ${s.offset}`);
   assert.ok(first.offset >= -ROAD.driveHalf - 1e-9 && first.offset <= ROAD.driveHalf + 1e-9);
   // no speed loss
-  assert.equal(first.speed, SPEED_BASE + Math.sin(first.time * 0.35) * 1.0);
+  assert.equal(first.speed, SPEED_BASE + Math.sin(first.time * 0.35) * SPEED_VARIATION);
   assert.ok(Number.isFinite(first.speed));
   void startScoreSpeed;
   assert.ok(EDGE_CUSHION_START > 0 && EDGE_CUSHION_START < 1);

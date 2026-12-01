@@ -96,7 +96,10 @@ body.started #hud {
   top: max(18px, env(safe-area-inset-top));
   right: max(20px, env(safe-area-inset-right));
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
+  max-width: calc(100vw - 40px);
   pointer-events: auto;
 }
 
@@ -118,6 +121,22 @@ body.started #hud {
 .hud-btn.locked { opacity: 0.28; filter: grayscale(0.25); cursor: default; transform: none; pointer-events: none; }
 
 .hud-btn svg, #mute svg { width: 28px; height: 28px; }
+#fullscreen svg, #lock svg {
+  fill: none;
+  stroke: #171331;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hud-btn.active {
+  background: #d8ff4d;
+  border-color: rgba(23, 19, 49, 0.75);
+  box-shadow: 0 0 0 4px rgba(216, 255, 77, 0.2), 0 0 22px rgba(0, 229, 255, 0.5);
+}
+body.dusk .hud-btn.active {
+  background: #00e5ff;
+  border-color: rgba(255, 246, 230, 0.75);
+}
 #mute svg { fill: #171331; stroke: #171331; stroke-width: 2.4; stroke-linecap: round; fill-rule: evenodd; }
 
 #mute .wave,
@@ -126,6 +145,62 @@ body.started #hud {
 #mute.muted .wave { display: none; }
 #mute.muted .cross { display: inline; }
 #mute.muted .spk { fill: rgba(23, 19, 49, 0.5); stroke: rgba(23, 19, 49, 0.5); }
+
+/* ---------- Race countdown ---------- */
+
+.race-countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.race-countdown.hidden {
+  display: none;
+}
+
+#race-countdown-value {
+  color: var(--paper);
+  font-size: clamp(128px, 24vw, 260px);
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: clamp(6px, 1.2vw, 14px) var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 8px 0 rgba(23, 19, 49, 0.4),
+    0 0 44px rgba(255, 47, 126, 0.55),
+    0 0 80px rgba(0, 229, 255, 0.28);
+}
+
+.race-countdown.go #race-countdown-value {
+  color: var(--lime);
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 8px 0 rgba(23, 19, 49, 0.4),
+    0 0 48px rgba(216, 255, 77, 0.8),
+    0 0 96px rgba(0, 229, 255, 0.35);
+}
+
+.race-countdown.pop #race-countdown-value {
+  animation: countdown-pop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+body.dusk #race-countdown-value {
+  text-shadow:
+    0 8px 0 rgba(0, 0, 0, 0.45),
+    0 0 50px rgba(255, 47, 126, 0.75),
+    0 0 96px rgba(0, 229, 255, 0.45);
+}
+
+@keyframes countdown-pop {
+  0% { transform: scale(0.32) rotate(-8deg); opacity: 0; }
+  55% { transform: scale(1.12) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
 
 /* ---------- Minimal icon start screen ---------- */
 
@@ -189,6 +264,7 @@ body.dusk #mute {
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(255, 47, 126, 0.25);
 }
 body.dusk #mute svg { fill: #fff6e6; stroke: #fff6e6; }
+body.dusk #fullscreen svg, body.dusk #lock svg { stroke: #fff6e6; }
 
 /* ---------- Unlockable Color & Customization Trays ---------- */
 
@@ -517,6 +593,23 @@ body.touching #cursor { opacity: 0; }
 
 body.started,
 body.started #game { cursor: none; }
+
+body.mouse-locked,
+body.mouse-locked #game,
+body.mouse-locked #cursor { cursor: none; }
+body.mouse-locked #cursor { opacity: 0; }
+
+@media (max-width: 640px) {
+  .hud-actions {
+    gap: 8px;
+    max-width: calc(100vw - 28px);
+  }
+  .hud-btn, #mute {
+    width: 46px;
+    height: 46px;
+  }
+  .hud-btn svg, #mute svg { width: 24px; height: 24px; }
+}
 
 @keyframes breathe {
   0%, 100% { transform: scale(1); }

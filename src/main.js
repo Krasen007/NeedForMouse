@@ -5,7 +5,12 @@ import { createWorld } from './world.js';
 import { createStars } from './stars.js';
 import { createAudio } from './audio.js';
 import { createTraffic } from './traffic.js';
+import { createRacers } from './racers.js';
 import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS, TARGET_LAPS } from './race.js';
+import {
+  COUNTDOWN_SECONDS, createCountdown, armCountdown, resetCountdown,
+  advanceCountdown, isCountdownBlocking, countdownLabel,
+} from './countdown.js';
 import { createCameraRig, updateCameraRig, applyCamera, FOV, CAM_BACK, CAM_HEIGHT, LOOK_AHEAD } from './camera.js';
 import { createInput } from './input.js';
 import { createSparkleTrail, createConfetti, createSpeedLines, createRain } from './fx.js';
@@ -23,6 +28,8 @@ const startEl = document.getElementById('start');
 const endEl = document.getElementById('end');
 const restartBtn = document.getElementById('restart');
 const goBtn = document.getElementById('go');
+const fullscreenBtn = document.getElementById('fullscreen');
+const lockBtn = document.getElementById('lock');
 const totalEl = document.getElementById('total');
 const modeSunBtn = document.getElementById('mode-sun');
 const modeMoonBtn = document.getElementById('mode-moon');
@@ -32,6 +39,8 @@ const hornBtn = document.getElementById('horn-btn');
 const paintPickerEl = document.getElementById('paint-picker');
 const customPickerEl = document.getElementById('custom-picker');
 const lapNumEl = document.getElementById('lap-num');
+const countdownEl = document.getElementById('race-countdown');
+const countdownValueEl = document.getElementById('race-countdown-value');
 const stageMenuEl = document.getElementById('stage-menu');
 const stageTitleEl = document.getElementById('stage-title');
 const garageSwatchesEl = document.getElementById('garage-swatches');
@@ -81,6 +90,9 @@ const state = {
   unlockCustomize: false,
   waitingNextMap: false,
 };
+
+const countdown = createCountdown();
+let lastCountdownLabel = '';
 
 /* ---------------- stars + sparkle streak ---------------- */
 
@@ -138,9 +150,73 @@ const traffic = createTraffic(scene, {
   },
 });
 
+const racers = createRacers(scene);
+
 /* ---------------- input ---------------- */
 
 const input = createInput();
+
+function warnImmersive(error) {
+  console.warn('Immersive mode failed', error);
+}
+
+function syncFullscreenButton() {
+  const active = document.fullscreenElement === document.documentElement;
+  document.body.classList.toggle('is-fullscreen', active);
+  fullscreenBtn?.classList.toggle('active', active);
+  fullscreenBtn?.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Go fullscreen');
+  fullscreenBtn?.setAttribute('title', active ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    try {
+      document.exitFullscreen?.()?.catch?.(warnImmersive);
+    } catch (error) {
+      warnImmersive(error);
+    }
+    return;
+  }
+  const target = document.documentElement;
+  if (!target?.requestFullscreen) return;
+  try {
+    target.requestFullscreen({ navigationUI: 'hide' })?.catch?.(warnImmersive);
+  } catch (error) {
+    warnImmersive(error);
+  }
+}
+
+function syncMouseLock(locked) {
+  input.setPointerLocked(locked);
+  document.body.classList.toggle('mouse-locked', locked);
+  lockBtn?.classList.toggle('active', locked);
+  lockBtn?.setAttribute('aria-label', locked ? 'Release mouse' : 'Lock mouse');
+  lockBtn?.setAttribute('title', locked ? 'Release mouse (Esc)' : 'Mouse lock (L)');
+}
+
+function toggleMouseLock() {
+  if (document.pointerLockElement === canvas) {
+    document.exitPointerLock?.();
+    return;
+  }
+  if (!canvas?.requestPointerLock) return;
+  try {
+    canvas.requestPointerLock()?.catch?.(warnImmersive);
+  } catch (error) {
+    warnImmersive(error);
+  }
+}
+
+function releaseImmersive() {
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  if (document.fullscreenElement) {
+    try {
+      document.exitFullscreen?.()?.catch?.(warnImmersive);
+    } catch (error) {
+      warnImmersive(error);
+    }
+  }
+}
 
 function moveCursor(event) {
   if (!cursorEl) return;
@@ -148,6 +224,10 @@ function moveCursor(event) {
 }
 
 function readPointer(event) {
+  if (document.pointerLockElement === canvas) {
+    input.moveLocked(event.movementX || 0, window.innerWidth || 0);
+    return;
+  }
   const width = window.innerWidth || 0;
   input.setPointer(event.clientX, width, event.pointerType || 'mouse');
   document.body.classList.add('has-pointer');
@@ -164,6 +244,23 @@ window.addEventListener('pointerup', () => { /* hold-last; no reset */ }, { pass
 window.addEventListener('pointercancel', () => { input.pointerCancel(); document.body.classList.remove('touching'); }, { passive: true });
 window.addEventListener('pointerleave', () => { input.pointerLeave(); document.body.classList.remove('has-pointer'); document.body.classList.remove('touching'); }, { passive: true });
 window.addEventListener('pointerenter', () => { input.pointerEnter(); }, { passive: true });
+
+if (!document.documentElement.requestFullscreen) fullscreenBtn?.classList.add('hidden');
+if (!canvas?.requestPointerLock) lockBtn?.classList.add('hidden');
+
+fullscreenBtn?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  toggleFullscreen();
+});
+lockBtn?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  toggleMouseLock();
+});
+document.addEventListener('fullscreenchange', syncFullscreenButton);
+document.addEventListener('pointerlockchange', () => syncMouseLock(document.pointerLockElement === canvas));
+document.addEventListener('pointerlockerror', () => warnImmersive(new Error('Pointer lock rejected')));
+syncFullscreenButton();
+syncMouseLock(false);
 
 if (goBtn) {
   goBtn.addEventListener('click', (event) => { event.stopPropagation(); startGame(); });
@@ -271,6 +368,8 @@ function exitGame() {
   state.started = false;
   state.waitingNextMap = false;
   state.exited = true;
+  releaseImmersive();
+  stopCountdown();
   document.body.classList.remove('started');
   stageMenuEl?.classList.add('hidden');
   stageMenuEl?.classList.remove('garage-mode');
@@ -327,8 +426,19 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') input.setKey(event.key, true);
   if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') input.setKey(event.key, true);
   if (event.key === 'Escape') {
+    if (document.pointerLockElement === canvas || document.fullscreenElement) return;
     event.preventDefault();
     if (!state.exited && (state.started || state.waitingNextMap)) exitGame();
+    return;
+  }
+  if (event.code === 'KeyF' && !event.repeat) {
+    event.preventDefault();
+    toggleFullscreen();
+    return;
+  }
+  if (event.code === 'KeyL' && !event.repeat) {
+    event.preventDefault();
+    toggleMouseLock();
     return;
   }
   if (event.code === 'Space' || event.key === 'Enter') {
@@ -356,6 +466,42 @@ window.addEventListener('contextmenu', (event) => event.preventDefault());
 
 /* ---------------- race + start/restart ---------------- */
 
+function paintCountdown(label, previous) {
+  if (!countdownEl) return;
+  if (countdownValueEl) countdownValueEl.textContent = label;
+  const visible = label !== '';
+  countdownEl.classList.toggle('hidden', !visible);
+  countdownEl.classList.toggle('go', label === 'GO');
+  if (visible && label !== previous) {
+    countdownEl.classList.remove('pop');
+    void countdownEl.offsetWidth;
+    countdownEl.classList.add('pop');
+  } else if (!visible) {
+    countdownEl.classList.remove('pop');
+  }
+}
+
+function syncCountdown() {
+  const label = countdownLabel(countdown);
+  if (label === lastCountdownLabel) return;
+  const previous = lastCountdownLabel;
+  lastCountdownLabel = label;
+  if (label === 'GO') audio.chime();
+  paintCountdown(label, previous);
+}
+
+function beginCountdown() {
+  armCountdown(countdown);
+  lastCountdownLabel = '';
+  syncCountdown();
+}
+
+function stopCountdown() {
+  resetCountdown(countdown);
+  lastCountdownLabel = '';
+  paintCountdown('', '');
+}
+
 const race = createRace();
 let lastFrame = performance.now();
 let cameraSnap = true;
@@ -371,11 +517,13 @@ function startGame() {
   state.steer = 0;
   state.time = 0;
   state.speed = SPEED_BASE;
+  racers.reset();
   state.started = true;
   document.body.classList.add('started');
   if (startEl) startEl.classList.add('hidden');
   audio.start();
   audio.reset();
+  beginCountdown();
   cameraSnap = true;
   lastFrame = performance.now();
   stepper.reset();
@@ -389,6 +537,7 @@ function applyMap(seed) {
   world.setMap?.(map);
   stars.setMap?.(map);
   traffic.setMap?.(map);
+  racers.setMap?.(map);
   audio.setSeed?.(state.mapSeed);
   return map;
 }
@@ -423,6 +572,7 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
 
   stars.reset();
   traffic.reset();
+  racers.reset();
   road.reset();
   world.reset();
 
@@ -449,6 +599,8 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   if (startEl) startEl.classList.toggle('hidden', state.started);
 
   audio.reset();
+  if (state.started) beginCountdown();
+  else stopCountdown();
   if (totalEl) totalEl.textContent = String(state.score);
   updateHudLocks();
 }
@@ -463,8 +615,8 @@ let curr = snapshot(sim);
 
   const stepper = createStepper((dt) => {
     prev = curr;
-    if (!state.started || state.waitingNextMap) {
-      // Do not advance driving until Play / Next Map is pressed
+    if (!state.started || state.waitingNextMap || isCountdownBlocking(countdown)) {
+      // Do not advance the field until Play / Next Map is pressed and the countdown clears.
       world.update(curr.s || 0, curr.time || 0);
       return;
     }
@@ -479,6 +631,7 @@ let curr = snapshot(sim);
     stars.update(dt, curr.s, curr.offset, curr.time);
     road.update(curr.s);
     world.update(curr.s, curr.time);
+    racers.update(dt, curr.s, curr.offset, curr.time);
     traffic.update(dt, curr.s, curr.offset, curr.time);
 
     // sync render-facing state (sim speed separate from render FPS)
@@ -528,6 +681,9 @@ function tick(now) {
   lastFrame = Number.isFinite(now) ? now : performance.now();
 
   const renderDt = clampDt(rawDt / 1000); // clamp [0,MAX_DT]; non-finite -> 0
+
+  advanceCountdown(countdown, renderDt);
+  syncCountdown();
 
   // fixed-step accumulator; render decoupled
   const result = stepper.advance(renderDt);
@@ -625,6 +781,8 @@ function tick(now) {
     // After Lap 2 -> Garage (pick new color) -> Continue to Night
     // After Lap 4 -> Garage (hat & customization) -> Continue to Day
     state.waitingNextMap = true;
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    syncMouseLock(false);
     showcaseAngle = 0;
     const showPaintGarage = state.totalLaps >= 2 && state.totalLaps % 2 === 0;
     const showCustomGarage = state.totalLaps >= 4 && state.totalLaps % 2 === 0;
@@ -662,6 +820,8 @@ window.__NFM = {
   get sim() { return sim; },
   get simState() { return curr; },
   traffic,
+  racers,
+  countdown,
   race,
   get prev() { return prev; },
   get curr() { return curr; },
@@ -670,7 +830,7 @@ window.__NFM = {
   renderInfo: () => ({ ...renderer.info.render, speed: state.speed, fpsIndependent: true }),
   restartRace,
   startGame,
-  CAM_BACK, CAM_HEIGHT, LOOK_AHEAD, FOV, SPEED_BASE, RACE_SECONDS, TARGET_LAPS, CIRCUIT_LENGTH, CAR, ROAD,
+  CAM_BACK, CAM_HEIGHT, LOOK_AHEAD, FOV, SPEED_BASE, RACE_SECONDS, TARGET_LAPS, CIRCUIT_LENGTH, CAR, ROAD, COUNTDOWN_SECONDS,
   get mode() { return mode; },
   setMode: applyMode,
   applyMap,

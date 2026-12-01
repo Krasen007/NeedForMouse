@@ -66,3 +66,10 @@ make the traffic a bit less
 when i press the exit button the game shows thank you for playing and a home button to the users browser home and also play again button
 also make sure ESC key works for exit as well
 add a bit more notes to the music, like fills or bridge parts
+
+---
+User: make the game feel more like racing, the game should start with precount 3 seconds and few cars that start, keep the trafic as before. also add few different visual 3d car models
+
+---
+[User Request]:
+make the game easy to go full screen or enable mouse lock, also make the game and music more dynamic and fast

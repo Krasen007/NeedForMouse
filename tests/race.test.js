@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { RACE_SECONDS, TARGET_LAPS, createRace, advanceRace, restartRace } from '../src/race.js';
 import { FIXED_DT } from '../src/sim.js';
 
-test('RACE_SECONDS=40', () => {
-  assert.equal(RACE_SECONDS, 40);
+test('RACE_SECONDS=32', () => {
+  assert.equal(RACE_SECONDS, 32);
 });
 
 test('TARGET_LAPS=1 finishes on lap completion', () => {

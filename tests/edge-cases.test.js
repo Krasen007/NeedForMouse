@@ -77,10 +77,10 @@ test('CAM_* + speed + COLLECT_RADIUS + RACE_SECONDS sanity', () => {
   assert.equal(CAM_BACK, 9.5);
   assert.equal(CAM_HEIGHT, 5.0);
   assert.equal(LOOK_AHEAD, 15);
-  assert.equal(FOV, 62);
-  assert.equal(SPEED_BASE, 24);
+  assert.equal(FOV, 64);
+  assert.equal(SPEED_BASE, 30);
   assert.equal(COLLECT_RADIUS, 4.0);
-  assert.equal(RACE_SECONDS, 40);
+  assert.equal(RACE_SECONDS, 32);
   assert.equal(CIRCUIT_LENGTH, 960);
   assert.equal(ROAD.driveHalf, 5.2);
   assert.equal(ROAD.halfWidth, 8);

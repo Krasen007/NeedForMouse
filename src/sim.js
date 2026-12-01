@@ -12,9 +12,9 @@ export const FIXED_DT = 1 / 60;
 export const MAX_DT = 0.05;
 export const MAX_SUBSTEPS = 4;
 
-/** Modest base speed in metres/second (SPEED_BASE) with small variation. */
-export const SPEED_BASE = 24;
-export const SPEED_VARIATION = 1.0;
+/** Base cruising speed in metres/second with a visible surge. */
+export const SPEED_BASE = 30;
+export const SPEED_VARIATION = 2.0;
 
 /** Soft edge cushion begins at EDGE_CUSHION_START * driveHalf; never blocks/penalizes. */
 export const EDGE_CUSHION_START = 0.78;

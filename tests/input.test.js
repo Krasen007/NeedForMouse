@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
   POINTER_EDGE_ZONE,
+  POINTER_LOCK_GAIN,
   clampU,
   pointerToU,
+  pointerLockDeltaU,
   combineU,
   createInput,
 } from '../src/input.js';
@@ -30,6 +32,34 @@ test('forgiving edge zones: full lock reachable just inside edge', () => {
   const nearEdge = w * (1 - POINTER_EDGE_ZONE * 0.5); // inside right edge zone
   assert.ok(Math.abs(pointerToU(nearEdge, w) - 1) < 1e-9);
   assert.ok(Math.abs(pointerToU(w * POINTER_EDGE_ZONE * 0.5, w) + 1) < 1e-9);
+});
+
+test('pointer-lock relative delta guards width and gain', () => {
+  assert.equal(pointerLockDeltaU(500, 1000), POINTER_LOCK_GAIN);
+  assert.ok(Math.abs(pointerLockDeltaU(-250, 1000) + POINTER_LOCK_GAIN / 2) < 1e-12);
+  assert.equal(pointerLockDeltaU(500, 1000, 2), 2);
+  assert.equal(pointerLockDeltaU(500, 1000, 0), POINTER_LOCK_GAIN);
+  assert.equal(pointerLockDeltaU(100, 0), 0);
+  assert.equal(pointerLockDeltaU(NaN, 1000), 0);
+  assert.equal(pointerLockDeltaU(100, NaN), 0);
+});
+
+test('pointer lock accumulates relative movement and ignores absolute pointer', () => {
+  const input = createInput();
+  input.setPointerLocked(true);
+  assert.equal(input.state.pointerLocked, true);
+  assert.equal(input.u(), 0);
+  input.moveLocked(500, 1000);
+  assert.equal(input.u(), 1);
+  input.moveLocked(-250, 1000);
+  assert.ok(Math.abs(input.u() - 0.2) < 1e-12);
+  input.setPointer(0, 1000);
+  assert.ok(Math.abs(input.u() - 0.2) < 1e-12);
+  input.pointerLeave();
+  assert.equal(input.state.active, true);
+  input.setPointerLocked(false);
+  assert.equal(input.state.pointerLocked, false);
+  assert.equal(input.u(), 0);
 });
 
 test('narrow width + innerWidth=0 + non-finite are safe', () => {

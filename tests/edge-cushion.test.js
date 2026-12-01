@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FIXED_DT, createSimState, stepSim, EDGE_CUSHION_START, SPEED_BASE } from '../src/sim.js';
+import { FIXED_DT, createSimState, stepSim, EDGE_CUSHION_START, SPEED_BASE, SPEED_VARIATION } from '../src/sim.js';
 import { ROAD } from '../src/road.js';
 
 const driveHalf = ROAD.driveHalf;
@@ -30,7 +30,7 @@ test('no score reset; no speed loss; no failure; finite', () => {
   const out = stepSim(s, FIXED_DT, { u: 1 });
   assert.ok(Number.isFinite(out.speed));
   // speed is purely time-based; edge does not reduce it
-  assert.equal(out.speed, SPEED_BASE + Math.sin(out.time * 0.35) * 1.0);
+  assert.equal(out.speed, SPEED_BASE + Math.sin(out.time * 0.35) * SPEED_VARIATION);
   void speed0;
   // clamp remains
   assert.ok(Math.abs(out.offset) <= driveHalf + 1e-9);
