@@ -60,6 +60,9 @@ export function createAudio() {
   let riffSeed = 1;
   let rockPattern = [];
   let lastSpeed = 0;
+  let showcase = false;
+  let slowThemeNextTime = 0;
+  let slowThemeStep = 0;
 
   function generateRockPattern(seed = 1) {
     const s = Number.isFinite(seed) ? seed : 1;
@@ -109,7 +112,7 @@ export function createAudio() {
   function ensure() {
     if (!available) return false;
     if (ctx) {
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state === 'suspended') ctx.resume().catch(console.warn);
       return true;
     }
 
@@ -233,11 +236,48 @@ export function createAudio() {
     const s = Number.isFinite(speed) ? speed : 0;
     lastSpeed = s;
     const now = ctx.currentTime;
+
+    if (showcase) {
+      // Silence the engine during showcase; play a slow theme song instead.
+      if (engineGain) engineGain.gain.setTargetAtTime(0, now, 0.05);
+      playSlowTheme(now);
+      return;
+    }
+
     // gentle pitch tied to speed; monotonic
     oscA.frequency.setTargetAtTime(46 + s * 1.2, now, 0.12);
     oscB.frequency.setTargetAtTime(92 + s * 2.4, now, 0.12);
     engineFilter.frequency.setTargetAtTime(FILTER_BASE + s * FILTER_SPAN, now, 0.15);
     stepRockTrack(now);
+  }
+
+  const SLOW_THEME_NOTES = [
+    130.81, 164.81, 196.00, 220.00, 246.94, 261.63, 293.66, 329.63,
+  ]; // C3..E4 pentatonic-ish slow melody
+
+  function playSlowTheme(now) {
+    if (!ctx || !master || muted) return;
+    if (slowThemeNextTime < now - 0.5) slowThemeNextTime = now;
+    const beatDuration = 1.5; // slow, relaxed pace
+    while (slowThemeNextTime < now + 0.5) {
+      const note = SLOW_THEME_NOTES[slowThemeStep % SLOW_THEME_NOTES.length];
+      tone(note, slowThemeNextTime, 0.9, 'sine', 0.07);
+      slowThemeNextTime += beatDuration;
+      slowThemeStep++;
+    }
+  }
+
+  function setShowcase(enable) {
+    showcase = !!enable;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (showcase) {
+      if (engineGain) engineGain.gain.setTargetAtTime(0, now, 0.1);
+      slowThemeNextTime = now + 0.5;
+      slowThemeStep = 0;
+    } else {
+      if (engineGain) engineGain.gain.setTargetAtTime(ENGINE_GAIN, now, 0.1);
+    }
   }
 
   function tone(frequency, when, duration, type = 'triangle', volume = 0.12) {
@@ -340,8 +380,8 @@ export function createAudio() {
 
   function setPaused(paused) {
     if (!ctx || !running) return;
-    if (paused) ctx.suspend();
-    else ctx.resume();
+    if (paused) ctx.suspend().catch(console.warn);
+    else ctx.resume().catch(console.warn);
   }
 
   function reset() {
@@ -353,7 +393,7 @@ export function createAudio() {
 
   return {
     ensure, start, update, chime, whoosh, sparkle, cheer, horn, boing,
-    toggleMute, setMuted, setPaused, reset, setSeed,
+    toggleMute, setMuted, setPaused, reset, setSeed, setShowcase,
     get muted() { return muted; },
     get available() { return available; },
     get running() { return running; },

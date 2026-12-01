@@ -103,7 +103,8 @@ function buildCoastalEnvMap() {
     const rt = pmrem.fromScene(envScene, 0.04);
     pmrem.dispose();
     return rt.texture;
-  } catch {
+  } catch (error) {
+    console.warn('PMREM env map failed', error);
     return null;
   }
 }
@@ -131,7 +132,8 @@ try {
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
-} catch {
+} catch (error) {
+  console.warn('Bloom composer failed', error);
   composer = null;
 }
 
@@ -219,6 +221,7 @@ const state = {
   unlockPaint: false,
   unlockCustomize: false,
   waitingNextMap: false,
+  turbo: false,
 };
 
 const countdown = createCountdown();
@@ -490,7 +493,7 @@ function populateVariants(container, requireUnlock = true) {
       muscle: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="10" rx="2" fill="none" stroke="#171331" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="#171331"/><circle cx="18" cy="18" r="2" fill="#171331"/><path d="M4 12h16" stroke="#171331" stroke-width="2" stroke-linecap="round"/><path d="M2 18h20" stroke="#171331" stroke-width="2" stroke-linecap="round"/></svg>',
       pickup: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="12" height="10" rx="2" fill="none" stroke="#171331" stroke-width="2"/><rect x="14" y="12" width="8" height="4" fill="none" stroke="#171331" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="#171331"/><circle cx="18" cy="18" r="2" fill="#171331"/></svg>',
     };
-    btn.innerHTML = icons[variant] || '' + `<span class="variant-label">${variant}</span>`;
+    btn.innerHTML = icons[variant] || '';
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (requireUnlock && !state.unlockPaint) return;
@@ -640,6 +643,12 @@ window.addEventListener('keydown', (event) => {
     if (state.waitingNextMap) continueFromStageMenu();
     else startGame();
   }
+  if (event.code === 'KeyP' && !event.repeat) {
+    event.preventDefault();
+    state.turbo = true;
+    audio.horn('toot');
+    return;
+  }
   if (event.key.startsWith('Arrow')) event.preventDefault();
 });
 window.addEventListener('keyup', (event) => {
@@ -701,8 +710,7 @@ let lastFrame = performance.now();
 let cameraSnap = true;
 const camRig = createCameraRig();
 
-function startGame() {
-  if (state.started) return;
+function resetRunState() {
   sim = createSimState();
   prev = snapshot(sim);
   curr = snapshot(sim);
@@ -711,6 +719,13 @@ function startGame() {
   state.steer = 0;
   state.time = 0;
   state.speed = SPEED_BASE;
+  audio.reset();
+  stepper.reset();
+}
+
+function startGame() {
+  if (state.started) return;
+  resetRunState();
   racers.reset();
   state.started = true;
   if (mode === 'dusk') {
@@ -721,11 +736,9 @@ function startGame() {
   document.body.classList.add('started');
   if (startEl) startEl.classList.add('hidden');
   audio.start();
-  audio.reset();
   beginCountdown();
   cameraSnap = true;
   lastFrame = performance.now();
-  stepper.reset();
 }
 
 function applyMap(seed) {
@@ -758,9 +771,7 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
 
   applyMap(state.mapSeed);
 
-  sim = createSimState();
-  prev = snapshot(sim);
-  curr = snapshot(sim);
+  resetRunState();
 
   restartRaceFromModule(race);
 
@@ -785,11 +796,11 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   cameraSnap = true;
   camRig.ready = false;
 
-  stepper.reset();
   lastFrame = performance.now();
 
   state.started = !!keepPlaying;
   state.waitingNextMap = false;
+  state.turbo = false;
   state.exited = false;
   finishedShown = false;
   if (!keepPlaying && lapNumEl) lapNumEl.textContent = '1';
@@ -799,7 +810,6 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   if (endEl) { endEl.classList.add('hidden'); endEl.classList.remove('shown'); }
   if (startEl) startEl.classList.toggle('hidden', state.started);
 
-  audio.reset();
   if (state.started) beginCountdown();
   else stopCountdown();
   if (totalEl) totalEl.textContent = String(state.score);
@@ -823,6 +833,13 @@ let curr = snapshot(sim);
     }
     sim = stepSim(sim, dt, { u: input.u(), keyTarget: input.keyTarget() });
     curr = snapshot(sim);
+
+    // Hidden turbo: press "P" to blast at 300 km/h (83.33 m/s) to finish faster.
+    if (state.turbo) {
+      const turboSpeed = 300 / 3.6; // 300 km/h in m/s
+      curr.speed = turboSpeed;
+      curr.s = prev.s + turboSpeed * dt;
+    }
 
     const lapNow = Math.floor((Number.isFinite(curr.s) ? curr.s : 0) / CIRCUIT_LENGTH);
     state.laps = lapNow;
@@ -944,6 +961,7 @@ function tick(now) {
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
   const curveDrift = clamp((roadYaw(presented.s + 4) - roadYaw(presented.s)) * 0.35, -0.18, 0.18);
   if (state.waitingNextMap) {
+    audio.setShowcase(true);
     showcaseAngle += renderDt * 0.35;
     const baseYaw = roadYaw(presented.s);
     // Always show the single player car rotating slowly (after any lap).
@@ -967,6 +985,7 @@ function tick(now) {
     camera.fov = FOV;
     camera.updateProjectionMatrix();
   } else {
+    audio.setShowcase(false);
     car.update({
       x: carPoint.x,
       z: carPoint.z,

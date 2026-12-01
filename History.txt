@@ -107,3 +107,10 @@ extract the music logic from the game, and create a GUI where i can visually vie
 ---
 [User Request]:
 after lap 2 the car is not drawn again
+---
+[User Request]:
+when in the Showcase view the car sounds should stop, and the music should play a slow theme song, also add a hidden button when i press "P" the car should start to move with 300kmh to finish the race faster
+---
+[User Request]:
+audit the codebase against code-quality-and-design-system-playbook.md and report findings (read-only, no code edits)
+---

@@ -517,7 +517,6 @@ body.dusk .picker-tray {
   transform: scale(1.08);
 }
 .variant-btn svg { width: 26px; height: 26px; fill: #171331; }
-.variant-btn .variant-label { font-size: 10px; line-height: 1; pointer-events: none; }
 
 /* ---------- Full-screen Showcase / Garage Menu ---------- */
 
