@@ -10,6 +10,7 @@ import { createStars } from './stars.js';
 import { createAudio } from './audio.js';
 import { createTraffic } from './traffic.js';
 import { createRacers } from './racers.js';
+import { createCheckpoints } from './checkpoints.js';
 import { createNfsHud } from './hud.js';
 import { createRace, advanceRace, restartRace as restartRaceFromModule, RACE_SECONDS, TARGET_LAPS } from './race.js';
 import {
@@ -111,13 +112,21 @@ if (envTex) scene.environment = envTex;
 let composer = null;
 let bloomPass = null;
 try {
-  composer = new EffectComposer(renderer);
+  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor((window.innerWidth || 1) * pr));
+  const h = Math.max(1, Math.floor((window.innerHeight || 1) * pr));
+  const rt = new THREE.WebGLRenderTarget(w, h, {
+    type: THREE.HalfFloatType,
+    samples: 4,
+  });
+  composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(pr);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth || 1, window.innerHeight || 1),
-    0.34,
-    0.5,
-    0.86,
+    0.22,
+    0.32,
+    0.92,
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -215,6 +224,11 @@ const traffic = createTraffic(scene, {
 });
 
 const racers = createRacers(scene);
+const checkpoints = createCheckpoints(scene, {
+  onCheckpoint() {
+    audio.sparkle();
+  },
+});
 const nfsHud = createNfsHud();
 let odometerMeters = 0;
 let lastOdoDistance = 0;
@@ -610,6 +624,7 @@ function applyMap(seed) {
   stars.setMap?.(map);
   traffic.setMap?.(map);
   racers.setMap?.(map);
+  checkpoints.setMap?.(map);
   nfsHud.invalidateTrack();
   audio.setSeed?.(state.mapSeed);
   return map;
@@ -706,6 +721,7 @@ let curr = snapshot(sim);
     world.update(curr.s, curr.time);
     racers.update(dt, curr.s, curr.offset, curr.time);
     traffic.update(dt, curr.s, curr.offset, curr.time);
+    checkpoints.update(dt, curr.s);
 
     const bumped = resolveCarBump(curr, [...racers.slots, ...traffic.slots], {
       carLength: CAR.length,
@@ -738,9 +754,13 @@ function resize() {
   if (w <= 0 || h <= 0) return; // width guard; no NaN
   camera.aspect = aspect();
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
-  if (composer) composer.setSize(w, h);
+  if (composer) {
+    composer.setPixelRatio(pr);
+    composer.setSize(w, h);
+  }
   if (bloomPass) bloomPass.resolution.set(w, h);
 }
 window.addEventListener('resize', resize);
@@ -786,6 +806,9 @@ function tick(now) {
   }
 
   // car render-only update from presented pose
+  if (state.started && !isCountdownBlocking(countdown)) {
+    racers.present(alpha, presented.time);
+  }
   roadPoint(presented.s, presented.offset, carPoint);
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
   const curveDrift = clamp((roadYaw(presented.s + 4) - roadYaw(presented.s)) * 0.35, -0.18, 0.18);

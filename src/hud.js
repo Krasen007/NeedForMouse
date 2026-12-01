@@ -166,6 +166,33 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
     drawPath(br, false, "#00e5ff", 3);
   }
 
+  // Start/Finish line + checkpoint markers on the procedural loop
+  const sf = track.main[0];
+  const sfNext = track.main[1] || sf;
+  if (sf) {
+    const [sx, sy] = toMap(sf.x, sf.z);
+    const [nx, ny] = toMap(sfNext.x, sfNext.z);
+    const ang = Math.atan2(ny - sy, nx - sx) + Math.PI / 2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx - Math.cos(ang) * 6, sy - Math.sin(ang) * 6);
+    ctx.lineTo(sx + Math.cos(ang) * 6, sy + Math.sin(ang) * 6);
+    ctx.stroke();
+  }
+  for (const frac of [0.25, 0.5, 0.75]) {
+    const cp = track.main[Math.floor(frac * track.main.length)];
+    if (!cp) continue;
+    const [cx, cy] = toMap(cp.x, cp.z);
+    ctx.fillStyle = "#00e5ff";
+    ctx.strokeStyle = "#09101d";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   // Rival racer markers
   const pt = new THREE.Vector3();
   for (const racer of racers) {

@@ -39,23 +39,27 @@ export function createRacers(scene) {
     targetSpeed: spec.speed,
     speed: 0,
     s: spec.s,
+    prevS: spec.s,
+    prevLane: spec.lane,
+    prevSteer: 0,
+    prevDistance: spec.s,
     steer: 0,
     age: 0,
     distance: 0,
   }));
 
-  function place(slot, time) {
-    roadPoint(slot.s, slot.lane, point);
+  function place(slot, time, sVal = slot.s, laneVal = slot.lane, steerVal = slot.steer, distVal = slot.distance) {
+    roadPoint(sVal, laneVal, point);
     slot.car.update({
       x: point.x,
       z: point.z,
-      yaw: roadYaw(slot.s),
-      steer: slot.steer,
+      yaw: roadYaw(sVal) + steerVal * 0.35,
+      steer: steerVal,
       speed: slot.speed,
       dt: 0,
       time,
-      distance: slot.distance,
-      spinDistance: slot.distance,
+      distance: distVal,
+      spinDistance: distVal,
     });
   }
 
@@ -63,12 +67,16 @@ export function createRacers(scene) {
     for (const slot of slots) {
       const spec = RACER_GRID[slot.index];
       slot.s = spec.s;
+      slot.prevS = spec.s;
       slot.lane = spec.lane;
+      slot.prevLane = spec.lane;
       slot.targetLane = spec.lane;
       slot.speed = 0;
       slot.steer = 0;
+      slot.prevSteer = 0;
       slot.age = 0;
       slot.distance = spec.s;
+      slot.prevDistance = spec.s;
       place(slot, 0);
     }
   }
@@ -80,6 +88,11 @@ export function createRacers(scene) {
     const safeTime = Number.isFinite(time) ? time : 0;
 
     for (const slot of slots) {
+      slot.prevS = slot.s;
+      slot.prevLane = slot.lane;
+      slot.prevSteer = slot.steer;
+      slot.prevDistance = slot.distance;
+
       slot.age += safeDt;
       const launchSpeed = slot.targetSpeed + Math.sin(safeTime * 0.35 + slot.phase) * 0.5;
       slot.speed += (launchSpeed - slot.speed) * (1 - Math.exp(-safeDt * 2.8));
@@ -101,12 +114,25 @@ export function createRacers(scene) {
       const prevLane = slot.lane;
       slot.lane += (targetLane - slot.lane) * (1 - Math.exp(-safeDt * 2.6));
       slot.lane = clamp(slot.lane, -(ROAD.driveHalf - 1), ROAD.driveHalf - 1);
-      slot.steer = clamp(((slot.lane - prevLane) / Math.max(1e-3, safeDt)) * 0.04, -0.35, 0.35);
+      const steerTarget = safeDt > 0 ? clamp(((slot.lane - prevLane) / safeDt) * 0.03, -0.28, 0.28) : 0;
+      slot.steer += (steerTarget - slot.steer) * (1 - Math.exp(-safeDt * 8));
 
       slot.s += slot.speed * safeDt;
       slot.distance += slot.speed * safeDt;
       slot.targetLane = targetLane;
       place(slot, safeTime);
+    }
+  }
+
+  function present(alpha = 1, time = 0) {
+    const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
+    const t = Number.isFinite(time) ? time : 0;
+    for (const slot of slots) {
+      const s = slot.prevS + (slot.s - slot.prevS) * a;
+      const lane = slot.prevLane + (slot.lane - slot.prevLane) * a;
+      const steer = slot.prevSteer + (slot.steer - slot.prevSteer) * a;
+      const dist = slot.prevDistance + (slot.distance - slot.prevDistance) * a;
+      place(slot, t, s, lane, steer, dist);
     }
   }
 
@@ -129,6 +155,7 @@ export function createRacers(scene) {
     group,
     slots,
     update,
+    present,
     reset,
     setMap,
     getStandings,
