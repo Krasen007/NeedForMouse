@@ -130,7 +130,6 @@ export function createTraffic(scene, { onPass } = {}) {
     slot.car.group.visible = fade > 0.001;
   }
 
-  // initialize deterministic spawns
   for (const slot of slots) baseSpawn(slot);
 
   function update(dt, playerS = 0, playerOffset = 0, time = 0) {

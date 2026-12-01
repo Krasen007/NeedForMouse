@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { glowTexture } from './glow.js';
 import { clamp } from './sim.js';
 import { hash } from './rand.js';
+import { FX_COLORS } from './palette.js';
 
-const RAINBOW = [0xff3b5c, 0xff9a3b, 0xffe23b, 0x4fe3a0, 0x4fb3ff, 0xb07bff, 0xff5fa2];
+const RAINBOW = FX_COLORS.rainbow;
 
 /** Bounded rainbow trail behind the car; intensity grows with combo; slow fade; no penalty. */
 export function createSparkleTrail(scene, { count = 28 } = {}) {
@@ -145,7 +146,7 @@ export function createConfetti(scene, { count = 160 } = {}) {
   const color = new THREE.Color();
 
   function burst(x, y, z) {
-    const palette = [0xff3b5c, 0xff9a3b, 0xffe23b, 0x4fe3a0, 0x4fb3ff, 0xb07bff, 0xff5fa2, 0xffffff];
+    const palette = [...FX_COLORS.rainbow, FX_COLORS.sparkle];
     for (let k = 0; k < count; k++) {
       const i = cursor++ % count;
       const a = (k / count) * Math.PI * 2;
@@ -198,7 +199,7 @@ export function createRain(scene, { count = 240 } = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
   const material = new THREE.LineBasicMaterial({
-    color: 0xa6e9ff,
+    color: FX_COLORS.rain,
     transparent: true,
     opacity: 0.42,
     depthWrite: false,

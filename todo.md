@@ -65,19 +65,23 @@ Clean / verified-good (so you don't get a false-positive plan)
 - No .skip/.only in tests; determinism/finite-guard tests are real.
 - Sim design (fixed step, deterministic hash, bounded pools, finiteOr/clamp at input boundaries) is sound — those guards are justified, not R4 slop.
 Framework/generator/CSS-module-specific rules (Part 3-B cascade, purge safelists, CSS-modules TS interop) have no surface in this plain-ESM + hand-written-CSS + no-codegen project; verified by absence of those constructs.
-## Implementation status (2026-12-01)
+## Revalidation and implementation status
 
-This audit's original counts and line references are a snapshot, not a fresh whole-repository re-audit. The following items were rechecked while implementing the requested garage update:
+The findings above are the original audit snapshot; their line references and counts are not current measurements. Revalidation confirmed the gameplay fixes from the preceding request and addressed the remaining scoped audit items:
 
-- **Done since the audit:** the variant icon fallback is correctly parenthesized as `icons[variant] || ''`, `.variant-label` is absent, `resetRunState()` is shared by start/restart, and the two formerly silent visual-feature catches now log warnings.
-- **Done in this task:** all `AudioContext.resume()` / `suspend()` calls now handle rejected promises; the Lap 4+ showcase uses the existing garage-car lineup and renders all variants rotating side by side. The selected variant and paint still carry into the next race.
-- **No longer applicable as originally written:** the audit's duplicate `showcaseCam` / `orbitCam` finding was not present when rechecked.
+- **R1 / R2 / R5:** both visual-feature fallbacks report initialization failures; Web Audio resume/suspend rejections are handled; the variant icon fallback is parenthesized and the dead `.variant-label` path is gone.
+- **R11:** start and restart share `resetRunState()`. The three picker builders use `buildOptionButtons()`. No duplicate showcase/orbit camera routines were found.
+- **R19 / Part 5:** CSS now defines and uses color, spacing, radius, typography, motion, z-layer, control-size, and touch-target tokens. Canvas-rendered HUD, checkpoint, and effect colors use `src/palette.js`; CSS-to-JavaScript brand-color and theme-color parity is tested.
+- **R9 / Part 7:** removed dead random expressions and unused-variable suppressions, and replaced source-text randomness checks with output-level deterministic tests. UI tests now assert required element uniqueness/accessibility and concrete styling contracts rather than prose absence.
+- **R4:** the DOM elements used by `main.js` are required through `requireElement()` with an explicit missing-element error. Browser capability checks for fullscreen and pointer lock remain. The built page was opened and checked: every required target exists.
+- **R18:** removed the trivial traffic spawn comment. Procedural car construction comments remain because they label the model's distinct geometry groups.
+- **Build artifact:** rebuilt `dist/index.html` from the updated source.
 
-### Remaining work, prioritized
+Validation after these changes: `npm test` passes (110 tests) and `npm run build` succeeds. The test count is lower than the original snapshot because source-text-only checks were removed, not because test files were dropped.
 
-1. **R19 / token hygiene:** introduce and apply spacing, radius, typography, motion, and z-index tokens; reconcile CSS and canvas palette values. This is a broad multi-file pass and should include a CSS/JS parity test.
-2. **R11 / duplication:** consolidate the three option-button builders. Keep `resetRunState()` as the shared reset path; consider splitting `main.js` only when a focused feature needs it.
-3. **R9 / tests:** replace weak source-text/prose assertions and dead test expressions with behavior-level checks where practical.
-4. **R4 / DOM guards and R18 / comments:** verify each guard or narrative comment before trimming; do not remove defensive handling without confirming the DOM contract.
+### Remaining work
 
-The original audit findings above remain useful context, but revalidate their exact counts and line references before using them as current measurements.
+1. **R15 — file size:** `src/main.js` (1,178 lines), `car.js` (932), `world.js` (907), `road.js` (689), and `style.css` (858) remain over 500 lines. Splitting the controllers would require a separate behavior-preserving refactor; it is intentionally deferred rather than mixed into the token/test cleanup.
+2. **Tooling:** the project still has no dedicated CSS linter. The token parity test and production build cover the changes made here; adding and configuring a linter is a separate tooling decision.
+
+Use the current source, not the original audit's line references or raw-literal counts, for future reviews.

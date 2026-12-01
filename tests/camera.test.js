@@ -85,17 +85,12 @@ test('damped position + look + yaw; no snap after ready; dt clamp; finite', () =
   const rig = createCameraRig();
   updateCameraRig(rig, { s: 0, offset: 0 }, 1 / 60, { snap: true });
   const p0 = rig.camPosition.clone();
-  const y0 = rig.camYaw;
-
   // big jump in pose + huge dt
   updateCameraRig(rig, { s: 500, offset: ROAD.driveHalf }, 1000, {});
   assert.ok(Number.isFinite(rig.camPosition.x));
   assert.ok(Number.isFinite(rig.camYaw));
   // no instantaneous snap to target: still moving toward, bounded alpha
   assert.ok(rig.camPosition.distanceTo(p0) < 1e6);
-  // yaw damped (doesn't equal target instantly unless target equals)
-  void y0;
-
   // converges over many frames
   for (let i = 0; i < 240; i++) updateCameraRig(rig, { s: 500, offset: ROAD.driveHalf }, 1 / 60);
   assert.ok(Number.isFinite(rig.camYaw));
@@ -108,13 +103,11 @@ test('no yaw overshoot; shortest path', () => {
   // damped yaw never exceeds target magnitude overshoot in simple case
   let rig = createCameraRig();
   updateCameraRig(rig, { s: 0, offset: 0 }, 1 / 60, { snap: true });
-  let prev = rig.camYaw;
   let target = roadYaw(200);
   for (let i = 0; i < 120; i++) {
     updateCameraRig(rig, { s: 200, offset: 0 }, 1 / 60);
   }
   assert.ok(Math.abs(rig.camYaw - target) < 0.05, `converges to target yaw ${target}, got ${rig.camYaw}`);
-  void prev;
 });
 
 test('snap once on start/restart resets rig', () => {

@@ -106,7 +106,7 @@ test('roadPoint finite everywhere; offset normal perpendicular', () => {
   }
 });
 
-test('road pooling: chunk-quantized, deterministic, reset, no Math.random', () => {
+test('road pooling stays chunk-quantized, deterministic, and resettable', () => {
   const scene = new THREE.Scene();
   const road = createRoad(scene);
   const c0 = road.chunkS;

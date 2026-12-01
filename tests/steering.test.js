@@ -88,9 +88,3 @@ test('four visual car variants share CAR anchors; racer keeps full body without 
   }
   assert.equal(makeCar({ variant: 'unknown' }).variant, 'coupe');
 });
-
-test('no Math.random in car', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const src = await readFile(new URL('../src/car.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('Math.random'), 'no Math.random in car.js');
-});

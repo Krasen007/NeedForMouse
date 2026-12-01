@@ -25,39 +25,45 @@ import {
   createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp, resolveCarBump, resolveCarPairBump,
 } from './sim.js';
 
-const canvas = document.getElementById('game');
-const countEl = document.getElementById('count');
-const scoreEl = document.getElementById('score');
-const muteBtn = document.getElementById('mute');
-const cursorEl = document.getElementById('cursor');
-const startEl = document.getElementById('start');
-const endEl = document.getElementById('end');
-const restartBtn = document.getElementById('restart');
-const goBtn = document.getElementById('go');
-const fullscreenBtn = document.getElementById('fullscreen');
-const lockBtn = document.getElementById('lock');
-const totalEl = document.getElementById('total');
-const modeSunBtn = document.getElementById('mode-sun');
-const modeMoonBtn = document.getElementById('mode-moon');
-const paintBtn = document.getElementById('paint-btn');
-const hatBtn = document.getElementById('hat-btn');
-const hornBtn = document.getElementById('horn-btn');
-const paintPickerEl = document.getElementById('paint-picker');
-const customPickerEl = document.getElementById('custom-picker');
-const lapNumEl = document.getElementById('lap-num');
-const countdownEl = document.getElementById('race-countdown');
-const countdownValueEl = document.getElementById('race-countdown-value');
-const stageMenuEl = document.getElementById('stage-menu');
-const stageTitleEl = document.getElementById('stage-title');
-const garageSwatchesEl = document.getElementById('garage-swatches');
-const garageVariantsEl = document.getElementById('garage-variants');
-const garageCustomEl = document.getElementById('garage-custom');
-const nextMapBtn = document.getElementById('next-map-btn');
-const nextMapLabel = document.getElementById('next-map-label');
-const exitBtn = document.getElementById('exit-btn');
-const thankYouEl = document.getElementById('thank-you');
-const homeBtn = document.getElementById('home-btn');
-const playAgainBtn = document.getElementById('play-again-btn');
+function requireElement(id) {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing required UI element #${id}`);
+  return element;
+}
+
+const canvas = requireElement('game');
+const countEl = requireElement('count');
+const scoreEl = requireElement('score');
+const muteBtn = requireElement('mute');
+const cursorEl = requireElement('cursor');
+const startEl = requireElement('start');
+const endEl = requireElement('end');
+const restartBtn = requireElement('restart');
+const goBtn = requireElement('go');
+const fullscreenBtn = requireElement('fullscreen');
+const lockBtn = requireElement('lock');
+const totalEl = requireElement('total');
+const modeSunBtn = requireElement('mode-sun');
+const modeMoonBtn = requireElement('mode-moon');
+const paintBtn = requireElement('paint-btn');
+const hatBtn = requireElement('hat-btn');
+const hornBtn = requireElement('horn-btn');
+const paintPickerEl = requireElement('paint-picker');
+const customPickerEl = requireElement('custom-picker');
+const lapNumEl = requireElement('lap-num');
+const countdownEl = requireElement('race-countdown');
+const countdownValueEl = requireElement('race-countdown-value');
+const stageMenuEl = requireElement('stage-menu');
+const stageTitleEl = requireElement('stage-title');
+const garageSwatchesEl = requireElement('garage-swatches');
+const garageVariantsEl = requireElement('garage-variants');
+const garageCustomEl = requireElement('garage-custom');
+const nextMapBtn = requireElement('next-map-btn');
+const nextMapLabel = requireElement('next-map-label');
+const exitBtn = requireElement('exit-btn');
+const thankYouEl = requireElement('thank-you');
+const homeBtn = requireElement('home-btn');
+const playAgainBtn = requireElement('play-again-btn');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -256,20 +262,18 @@ function applyMode(next) {
   car.setMode?.(mode);
   rain.setEnabled(mode === 'dusk');
   document.body.classList.toggle('dusk', mode === 'dusk');
-  modeSunBtn?.classList.toggle('active', mode === 'day');
-  modeMoonBtn?.classList.toggle('active', mode === 'dusk');
+  modeSunBtn.classList.toggle('active', mode === 'day');
+  modeMoonBtn.classList.toggle('active', mode === 'dusk');
 }
 
 const stars = createStars(scene, {
   onCollect() {
     state.score += 1;
-    if (countEl) countEl.textContent = String(state.score);
-    if (scoreEl) {
-      scoreEl.classList.remove('pop');
-      void scoreEl.offsetWidth;
-      scoreEl.classList.add('pop');
-      window.setTimeout(() => scoreEl.classList.remove('pop'), 180);
-    }
+    countEl.textContent = String(state.score);
+    scoreEl.classList.remove('pop');
+    void scoreEl.offsetWidth;
+    scoreEl.classList.add('pop');
+    window.setTimeout(() => scoreEl.classList.remove('pop'), 180);
     combo += 1;
     comboTimer = COMBO_WINDOW;
     // Sparkle Streak: bigger burst + rainbow trail; visual only; no scoring change; no penalty
@@ -306,9 +310,9 @@ function warnImmersive(error) {
 function syncFullscreenButton() {
   const active = document.fullscreenElement === document.documentElement;
   document.body.classList.toggle('is-fullscreen', active);
-  fullscreenBtn?.classList.toggle('active', active);
-  fullscreenBtn?.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Go fullscreen');
-  fullscreenBtn?.setAttribute('title', active ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
+  fullscreenBtn.classList.toggle('active', active);
+  fullscreenBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Go fullscreen');
+  fullscreenBtn.setAttribute('title', active ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
 }
 
 function toggleFullscreen() {
@@ -321,7 +325,7 @@ function toggleFullscreen() {
     return;
   }
   const target = document.documentElement;
-  if (!target?.requestFullscreen) return;
+  if (!target.requestFullscreen) return;
   try {
     target.requestFullscreen({ navigationUI: 'hide' })?.catch?.(warnImmersive);
   } catch (error) {
@@ -332,9 +336,9 @@ function toggleFullscreen() {
 function syncMouseLock(locked) {
   input.setPointerLocked(locked);
   document.body.classList.toggle('mouse-locked', locked);
-  lockBtn?.classList.toggle('active', locked);
-  lockBtn?.setAttribute('aria-label', locked ? 'Release mouse' : 'Lock mouse');
-  lockBtn?.setAttribute('title', locked ? 'Release mouse (Esc)' : 'Mouse lock (L)');
+  lockBtn.classList.toggle('active', locked);
+  lockBtn.setAttribute('aria-label', locked ? 'Release mouse' : 'Lock mouse');
+  lockBtn.setAttribute('title', locked ? 'Release mouse (Esc)' : 'Mouse lock (L)');
 }
 
 function toggleMouseLock() {
@@ -342,7 +346,7 @@ function toggleMouseLock() {
     document.exitPointerLock?.();
     return;
   }
-  if (!canvas?.requestPointerLock) return;
+  if (!canvas.requestPointerLock) return;
   try {
     canvas.requestPointerLock()?.catch?.(warnImmersive);
   } catch (error) {
@@ -362,7 +366,6 @@ function releaseImmersive() {
 }
 
 function moveCursor(event) {
-  if (!cursorEl) return;
   cursorEl.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
 }
 
@@ -388,14 +391,14 @@ window.addEventListener('pointercancel', () => { input.pointerCancel(); document
 window.addEventListener('pointerleave', () => { input.pointerLeave(); document.body.classList.remove('has-pointer'); document.body.classList.remove('touching'); }, { passive: true });
 window.addEventListener('pointerenter', () => { input.pointerEnter(); }, { passive: true });
 
-if (!document.documentElement.requestFullscreen) fullscreenBtn?.classList.add('hidden');
-if (!canvas?.requestPointerLock) lockBtn?.classList.add('hidden');
+if (!document.documentElement.requestFullscreen) fullscreenBtn.classList.add('hidden');
+if (!canvas.requestPointerLock) lockBtn.classList.add('hidden');
 
-fullscreenBtn?.addEventListener('click', (event) => {
+fullscreenBtn.addEventListener('click', (event) => {
   event.stopPropagation();
   toggleFullscreen();
 });
-lockBtn?.addEventListener('click', (event) => {
+lockBtn.addEventListener('click', (event) => {
   event.stopPropagation();
   toggleMouseLock();
 });
@@ -405,118 +408,135 @@ document.addEventListener('pointerlockerror', () => warnImmersive(new Error('Poi
 syncFullscreenButton();
 syncMouseLock(false);
 
-if (goBtn) {
-  goBtn.addEventListener('click', (event) => { event.stopPropagation(); startGame(); });
-}
+goBtn.addEventListener('click', (event) => { event.stopPropagation(); startGame(); });
 function updateHudLocks() {
   const paintLocked = !state.unlockPaint;
   const customLocked = !state.unlockCustomize;
-  if (paintBtn) { paintBtn.disabled = paintLocked; paintBtn.classList.toggle('locked', paintLocked); paintBtn.setAttribute('aria-hidden', paintLocked ? 'true' : 'false'); }
-  if (hatBtn) { hatBtn.disabled = customLocked; hatBtn.classList.toggle('locked', customLocked); hatBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false'); }
-  if (hornBtn) { hornBtn.disabled = customLocked; hornBtn.classList.toggle('locked', customLocked); hornBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false'); }
-  if (paintLocked) paintPickerEl?.classList.add('hidden');
-  if (customLocked) customPickerEl?.classList.add('hidden');
+  paintBtn.disabled = paintLocked;
+  paintBtn.classList.toggle('locked', paintLocked);
+  paintBtn.setAttribute('aria-hidden', paintLocked ? 'true' : 'false');
+  hatBtn.disabled = customLocked;
+  hatBtn.classList.toggle('locked', customLocked);
+  hatBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false');
+  hornBtn.disabled = customLocked;
+  hornBtn.classList.toggle('locked', customLocked);
+  hornBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false');
+  if (paintLocked) paintPickerEl.classList.add('hidden');
+  if (customLocked) customPickerEl.classList.add('hidden');
 }
 
 function syncSwatchActive() {
-  paintPickerEl?.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
-  garageSwatchesEl?.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
+  paintPickerEl.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
+  garageSwatchesEl.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === paintIndex));
 }
 
 function syncHatActive() {
-  customPickerEl?.querySelectorAll('.custom-chip').forEach((el, i) => {
+  customPickerEl.querySelectorAll('.custom-chip').forEach((el, i) => {
     if (i < CAR_HATS.length) el.classList.toggle('active', i === hatIndex);
   });
-  garageCustomEl?.querySelectorAll('.custom-chip').forEach((el, i) => {
+  garageCustomEl.querySelectorAll('.custom-chip').forEach((el, i) => {
     if (i < CAR_HATS.length) el.classList.toggle('active', i === hatIndex);
+  });
+}
+
+function buildOptionButtons(container, values, {
+  className,
+  activeIndex,
+  labelFor,
+  contentFor,
+  styleFor,
+  isLocked,
+  onSelect,
+}) {
+  container.innerHTML = '';
+  values.forEach((value, index) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `${className}${index === activeIndex ? ' active' : ''}`;
+    btn.setAttribute('aria-label', labelFor(value, index));
+    if (contentFor) btn.innerHTML = contentFor(value, index);
+    if (styleFor) styleFor(btn, value, index);
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (isLocked()) return;
+      onSelect(value, index);
+    });
+    container.appendChild(btn);
   });
 }
 
 function populateSwatches(container, requireUnlock = true) {
-  if (!container) return;
-  container.innerHTML = '';
-  CAR_PAINTS.forEach((hex, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'swatch-btn' + (idx === paintIndex ? ' active' : '');
-    btn.style.background = '#' + hex.toString(16).padStart(6, '0');
-    btn.setAttribute('aria-label', `Color ${idx + 1}`);
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (requireUnlock && !state.unlockPaint) return;
-      paintIndex = idx;
-      car.setPaint(CAR_PAINTS[paintIndex]);
-      if (garageCars.length) setAllGarageCarsPaint(CAR_PAINTS[paintIndex]);
+  buildOptionButtons(container, CAR_PAINTS, {
+    className: 'swatch-btn',
+    activeIndex: paintIndex,
+    labelFor: (_paint, index) => `Color ${index + 1}`,
+    styleFor: (btn, paint) => {
+      btn.style.background = '#' + paint.toString(16).padStart(6, '0');
+    },
+    isLocked: () => requireUnlock && !state.unlockPaint,
+    onSelect: (paint, index) => {
+      paintIndex = index;
+      car.setPaint(paint);
+      if (garageCars.length) setAllGarageCarsPaint(paint);
       audio.sparkle();
       syncSwatchActive();
-    });
-    container.appendChild(btn);
+    },
   });
 }
 
 function populateCustom(container, requireUnlock = true) {
-  if (!container) return;
-  container.innerHTML = '';
   const hatIcons = {
-    none: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#171331" stroke-width="2.5"/><path d="M7 17L17 7" stroke="#171331" stroke-width="2.5"/></svg>',
-    star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8L6.7 19.5l1-6L3.4 9.3l6-.9z" fill="#ffd23f"/></svg>',
-    heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.6 12 20 12 20z" fill="#ff5fa2"/></svg>',
-    flower: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" fill="#ff8bd1"/><circle cx="17" cy="11" r="3" fill="#ff8bd1"/><circle cx="15" cy="16" r="3" fill="#ff8bd1"/><circle cx="9" cy="16" r="3" fill="#ff8bd1"/><circle cx="7" cy="11" r="3" fill="#ff8bd1"/><circle cx="12" cy="12" r="2.8" fill="#ffd23f"/></svg>',
+    none: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="var(--ink)" stroke-width="2.5"/><path d="M7 17L17 7" stroke="var(--ink)" stroke-width="2.5"/></svg>',
+    star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8L6.7 19.5l1-6L3.4 9.3l6-.9z" fill="var(--sticker-gold)"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.6 12 20 12 20z" fill="var(--hat-heart)"/></svg>',
+    flower: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" fill="var(--hat-flower)"/><circle cx="17" cy="11" r="3" fill="var(--hat-flower)"/><circle cx="15" cy="16" r="3" fill="var(--hat-flower)"/><circle cx="9" cy="16" r="3" fill="var(--hat-flower)"/><circle cx="7" cy="11" r="3" fill="var(--hat-flower)"/><circle cx="12" cy="12" r="2.8" fill="var(--sticker-gold)"/></svg>',
   };
-  CAR_HATS.forEach((h, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'custom-chip' + (idx === hatIndex ? ' active' : '');
-    btn.innerHTML = hatIcons[h] || '';
-    btn.setAttribute('aria-label', `Hat ${h}`);
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (requireUnlock && !state.unlockCustomize) return;
-      hatIndex = idx;
-      car.setHat(CAR_HATS[hatIndex]);
-      for (const gc of garageCars) gc.car.setHat(CAR_HATS[hatIndex]);
+  buildOptionButtons(container, CAR_HATS, {
+    className: 'custom-chip',
+    activeIndex: hatIndex,
+    labelFor: (hat) => `Hat ${hat}`,
+    contentFor: (hat) => hatIcons[hat] || '',
+    isLocked: () => requireUnlock && !state.unlockCustomize,
+    onSelect: (hat, index) => {
+      hatIndex = index;
+      car.setHat(hat);
+      for (const gc of garageCars) gc.car.setHat(hat);
       audio.sparkle();
       syncHatActive();
-    });
-    container.appendChild(btn);
+    },
   });
 }
 
 function populateVariants(container, requireUnlock = true) {
-  if (!container) return;
-  container.innerHTML = '';
-  CAR_VARIANTS.forEach((variant, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'variant-btn' + (idx === variantIndex ? ' active' : '');
-    btn.setAttribute('aria-label', `Model ${variant}`);
-    const icons = {
-      coupe: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="#171331" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="#171331"/><circle cx="18" cy="18" r="2" fill="#171331"/><path d="M2 6h20v6H2z" fill="none" stroke="#171331" stroke-width="2"/></svg>',
-      hatch: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2" fill="none" stroke="#171331" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="#171331"/><circle cx="18" cy="18" r="2" fill="#171331"/><path d="M2 4h20l-2 8H4z" fill="none" stroke="#171331" stroke-width="2"/></svg>',
-      muscle: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="10" rx="2" fill="none" stroke="#171331" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="#171331"/><circle cx="18" cy="18" r="2" fill="#171331"/><path d="M4 12h16" stroke="#171331" stroke-width="2" stroke-linecap="round"/><path d="M2 18h20" stroke="#171331" stroke-width="2" stroke-linecap="round"/></svg>',
-      pickup: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="12" height="10" rx="2" fill="none" stroke="#171331" stroke-width="2"/><rect x="14" y="12" width="8" height="4" fill="none" stroke="#171331" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="#171331"/><circle cx="18" cy="18" r="2" fill="#171331"/></svg>',
-    };
-    btn.innerHTML = icons[variant] || '';
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (requireUnlock && !state.unlockPaint) return;
-      if (garageCars.length) selectGarageCar(idx);
-      else variantIndex = idx;
+  const icons = {
+    coupe: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="var(--ink)" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="var(--ink)"/><circle cx="18" cy="18" r="2" fill="var(--ink)"/><path d="M2 6h20v6H2z" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>',
+    hatch: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2" fill="none" stroke="var(--ink)" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="var(--ink)"/><circle cx="18" cy="18" r="2" fill="var(--ink)"/><path d="M2 4h20l-2 8H4z" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>',
+    muscle: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="10" rx="2" fill="none" stroke="var(--ink)" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="var(--ink)"/><circle cx="18" cy="18" r="2" fill="var(--ink)"/><path d="M4 12h16" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/><path d="M2 18h20" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/></svg>',
+    pickup: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="12" height="10" rx="2" fill="none" stroke="var(--ink)" stroke-width="2"/><rect x="14" y="12" width="8" height="4" fill="none" stroke="var(--ink)" stroke-width="2"/><circle cx="6" cy="18" r="2" fill="var(--ink)"/><circle cx="18" cy="18" r="2" fill="var(--ink)"/></svg>',
+  };
+  buildOptionButtons(container, CAR_VARIANTS, {
+    className: 'variant-btn',
+    activeIndex: variantIndex,
+    labelFor: (variant) => `Model ${variant}`,
+    contentFor: (variant) => icons[variant] || '',
+    isLocked: () => requireUnlock && !state.unlockPaint,
+    onSelect: (variant, index) => {
+      if (garageCars.length) selectGarageCar(index);
+      else variantIndex = index;
       scene.remove(car.group);
-      car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant: CAR_VARIANTS[variantIndex] });
+      car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant });
       car.setHat(CAR_HATS[hatIndex]);
       car.setMode(mode);
       car.group.visible = garageCars.length === 0;
       audio.sparkle();
       syncVariantActive();
       syncSwatchActive();
-    });
-    container.appendChild(btn);
+    },
   });
 }
 
 function syncVariantActive() {
-  garageVariantsEl?.querySelectorAll('.variant-btn').forEach((el, i) => {
+  garageVariantsEl.querySelectorAll('.variant-btn').forEach((el, i) => {
     el.classList.toggle('active', i === variantIndex);
   });
 }
@@ -535,8 +555,8 @@ let showcaseAngle = 0;
 function continueFromStageMenu() {
   if (!state.waitingNextMap) return;
   state.waitingNextMap = false;
-  stageMenuEl?.classList.add('hidden');
-  stageMenuEl?.classList.remove('garage-mode');
+  stageMenuEl.classList.add('hidden');
+  stageMenuEl.classList.remove('garage-mode');
   // Clean up garage cars; main car will be recreated on next race start if needed
   for (const gc of garageCars) {
     if (gc.car && gc.car.group) scene.remove(gc.car.group);
@@ -550,12 +570,12 @@ function continueFromStageMenu() {
   car.setMode(mode);
   const autoMode = (Math.floor(state.totalLaps / 2) + initialModeOffset) % 2 === 0 ? 'day' : 'dusk';
   applyMode(autoMode);
-  if (lapNumEl) lapNumEl.textContent = String(state.totalLaps + 1);
+  lapNumEl.textContent = String(state.totalLaps + 1);
   restartRace({ nextMap: true, keepPlaying: true });
   audio.setSeed?.(state.mapSeed + state.totalLaps * 7);
 }
 
-nextMapBtn?.addEventListener('click', (e) => {
+nextMapBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   continueFromStageMenu();
 });
@@ -567,62 +587,60 @@ function exitGame() {
   releaseImmersive();
   stopCountdown();
   document.body.classList.remove('started');
-  stageMenuEl?.classList.add('hidden');
-  stageMenuEl?.classList.remove('garage-mode');
+  stageMenuEl.classList.add('hidden');
+  stageMenuEl.classList.remove('garage-mode');
   // Clean up garage cars
   for (const gc of garageCars) {
     if (gc.car && gc.car.group) scene.remove(gc.car.group);
   }
   garageCars = [];
   selectedGarageCar = 0;
-  startEl?.classList.add('hidden');
-  endEl?.classList.add('hidden');
-  thankYouEl?.classList.remove('hidden');
+  startEl.classList.add('hidden');
+  endEl.classList.add('hidden');
+  thankYouEl.classList.remove('hidden');
   audio.setPaused(true);
 }
 
-exitBtn?.addEventListener('click', (e) => {
+exitBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   exitGame();
 });
 
-homeBtn?.addEventListener('click', (e) => {
+homeBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (window.history.length > 1) window.history.back();
   else window.location.assign('about:blank');
 });
 
-playAgainBtn?.addEventListener('click', (e) => {
+playAgainBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   state.exited = false;
   state.totalLaps = 0;
   state.score = 0;
-  if (lapNumEl) lapNumEl.textContent = '1';
-  thankYouEl?.classList.add('hidden');
+  lapNumEl.textContent = '1';
+  thankYouEl.classList.add('hidden');
   audio.setPaused(false);
   restartRace({ nextMap: true, keepPlaying: true });
   audio.start();
   audio.setSeed?.(state.mapSeed);
 });
 
-if (restartBtn) {
-  restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace({ nextMap: true, keepPlaying: true }); });
-}
-modeSunBtn?.addEventListener('click', (e) => { e.stopPropagation(); initialModeOffset = 0; applyMode('day'); });
-modeMoonBtn?.addEventListener('click', (e) => { e.stopPropagation(); initialModeOffset = 1; applyMode('dusk'); });
-paintBtn?.addEventListener('click', (e) => {
+restartBtn.addEventListener('click', (event) => { event.stopPropagation(); restartRace({ nextMap: true, keepPlaying: true }); });
+modeSunBtn.addEventListener('click', (e) => { e.stopPropagation(); initialModeOffset = 0; applyMode('day'); });
+modeMoonBtn.addEventListener('click', (e) => { e.stopPropagation(); initialModeOffset = 1; applyMode('dusk'); });
+paintBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (!state.unlockPaint) return;
-  customPickerEl?.classList.add('hidden');
-  paintPickerEl?.classList.toggle('hidden');
+  customPickerEl.classList.add('hidden');
+  paintPickerEl.classList.toggle('hidden');
 });
-hatBtn?.addEventListener('click', (e) => {
+hatBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (!state.unlockCustomize) return;
-  paintPickerEl?.classList.add('hidden');
-  customPickerEl?.classList.toggle('hidden');
+  paintPickerEl.classList.add('hidden');
+  customPickerEl.classList.toggle('hidden');
 });
-hornBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockCustomize) return; hornIndex = (hornIndex + 1) % hornKinds.length; audio.horn(hornKinds[hornIndex]); });
+hornBtn.addEventListener('click', (e) => { e.stopPropagation(); if (!state.unlockCustomize) return; hornIndex = (hornIndex + 1) % hornKinds.length; audio.horn(hornKinds[hornIndex]); });
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') input.setKey(event.key, true);
@@ -661,22 +679,19 @@ window.addEventListener('keyup', (event) => {
 });
 window.addEventListener('blur', () => { input.blur(); });
 
-if (muteBtn) {
-  muteBtn.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const muted = audio.toggleMute();
-    muteBtn.classList.toggle('muted', muted);
-    muteBtn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
-  });
-}
+muteBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const muted = audio.toggleMute();
+  muteBtn.classList.toggle('muted', muted);
+  muteBtn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+});
 
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 
 /* ---------------- race + start/restart ---------------- */
 
 function paintCountdown(label, previous) {
-  if (!countdownEl) return;
-  if (countdownValueEl) countdownValueEl.textContent = label;
+  countdownValueEl.textContent = label;
   const visible = label !== '';
   countdownEl.classList.toggle('hidden', !visible);
   countdownEl.classList.toggle('go', label === 'GO');
@@ -739,7 +754,7 @@ function startGame() {
     updateHudLocks();
   }
   document.body.classList.add('started');
-  if (startEl) startEl.classList.add('hidden');
+  startEl.classList.add('hidden');
   audio.start();
   beginCountdown();
   cameraSnap = true;
@@ -781,7 +796,7 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   restartRaceFromModule(race);
 
   if (!keepPlaying) {
-    if (countEl) countEl.textContent = '0';
+    countEl.textContent = '0';
     combo = 0;
     comboTimer = 0;
     stars.setBurstScale(1);
@@ -808,16 +823,17 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   state.turbo = false;
   state.exited = false;
   finishedShown = false;
-  if (!keepPlaying && lapNumEl) lapNumEl.textContent = '1';
-  stageMenuEl?.classList.add('hidden');
-  thankYouEl?.classList.add('hidden');
+  if (!keepPlaying) lapNumEl.textContent = '1';
+  stageMenuEl.classList.add('hidden');
+  thankYouEl.classList.add('hidden');
   document.body.classList.toggle('started', state.started);
-  if (endEl) { endEl.classList.add('hidden'); endEl.classList.remove('shown'); }
-  if (startEl) startEl.classList.toggle('hidden', state.started);
+  endEl.classList.add('hidden');
+  endEl.classList.remove('shown');
+  startEl.classList.toggle('hidden', state.started);
 
   if (state.started) beginCountdown();
   else stopCountdown();
-  if (totalEl) totalEl.textContent = String(state.score);
+  totalEl.textContent = String(state.score);
   updateHudLocks();
 }
 
@@ -1083,15 +1099,13 @@ function tick(now) {
       car.group.visible = false;
       createGarageCars();
     }
-    stageMenuEl?.classList.toggle('garage-mode', showAnyGarage);
-    if (stageTitleEl) stageTitleEl.textContent = showAnyGarage ? 'Garage' : 'Next Map';
-    garageSwatchesEl?.classList.toggle('hidden', !showAnyGarage);
-    garageVariantsEl?.classList.toggle('hidden', !showVariantGarage);
-    garageCustomEl?.classList.toggle('hidden', !showCustomGarage);
-    if (nextMapLabel) {
-      nextMapLabel.textContent = showAnyGarage ? 'Continue' : 'Next Map';
-    }
-    stageMenuEl?.classList.remove('hidden');
+    stageMenuEl.classList.toggle('garage-mode', showAnyGarage);
+    stageTitleEl.textContent = showAnyGarage ? 'Garage' : 'Next Map';
+    garageSwatchesEl.classList.toggle('hidden', !showAnyGarage);
+    garageVariantsEl.classList.toggle('hidden', !showVariantGarage);
+    garageCustomEl.classList.toggle('hidden', !showCustomGarage);
+    nextMapLabel.textContent = showAnyGarage ? 'Continue' : 'Next Map';
+    stageMenuEl.classList.remove('hidden');
   }
   if (race.phase !== 'finished') finishedShown = false;
 

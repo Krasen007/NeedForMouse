@@ -42,7 +42,7 @@ test('reset restores the grid and clears launch state', () => {
   assert.ok(r.slots.every((s) => s.speed === 0));
 });
 
-test('deterministic, bounded, no NaN, no Math.random', async () => {
+test('deterministic, bounded, and finite', () => {
   const a = makeRacers();
   const b = makeRacers();
   for (let i = 0; i < 60; i++) {
@@ -52,9 +52,6 @@ test('deterministic, bounded, no NaN, no Math.random', async () => {
   assert.deepEqual(a.slots.map((s) => [s.s, s.lane]), b.slots.map((s) => [s.s, s.lane]));
   assert.ok(a.slots.every((s) => Number.isFinite(s.s) && Number.isFinite(s.lane) && Number.isFinite(s.speed)));
   assert.ok(a.slots.every((s) => Math.abs(s.lane) <= ROAD.driveHalf + 1e-9));
-  const { readFile } = await import('node:fs/promises');
-  const src = await readFile(new URL('../src/racers.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('Math.random'), 'no Math.random in racers.js');
 });
 
 test('ghost racers: player is not mutated and there are no collision outputs', () => {

@@ -118,3 +118,7 @@ audit the codebase against code-quality-and-design-system-playbook.md and report
 the rotating car from lap 1 should be in all laps and on lap 4 it should show multiple cars side by side, when i pick a new car from the menu it should rotate, so the main logic is kept
 
 after that also implement [todo.md](file:///f%3A/AI/repos/NeedForMouse/todo.md) or improve on it, some of it was already done.
+
+---
+[User Request]:
+revalidate the audit and continue with the remaining work in todo

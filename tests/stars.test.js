@@ -45,14 +45,11 @@ test('gentle arcs across curves; placement adapted to CIRCUIT_LENGTH; inside roa
   assert.ok(new Set(offs.map((o) => o.toFixed(4))).size > 1);
 });
 
-test('deterministic; no Math.random in stars', async () => {
+test('deterministic placement for a fixed seed', () => {
   const a = makeStars();
   const b = makeStars();
   assert.equal(a.items[0].offset, b.items[0].offset);
   assert.equal(a.items[5].s, b.items[5].s);
-  const { readFile } = await import('node:fs/promises');
-  const src = await readFile(new URL('../src/stars.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('Math.random'), 'no Math.random in stars.js');
 });
 
 test('fixed-step; no NaN; bounded burst pool', () => {

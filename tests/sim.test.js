@@ -59,7 +59,6 @@ test('stepSim never produces NaN and clamps offset', () => {
 test('soft edge cushion returns toward center, never penalizes', () => {
   // start near right edge, no input
   let s = { ...createSimState(), offset: ROAD.driveHalf * 0.999 };
-  const startScoreSpeed = s.speed;
   const first = stepSim(s, FIXED_DT, { u: 0 });
   // restoring push toward center
   assert.ok(first.offset < s.offset, `expected offset to fall, got ${first.offset} from ${s.offset}`);
@@ -67,7 +66,6 @@ test('soft edge cushion returns toward center, never penalizes', () => {
   // no speed loss
   assert.equal(first.speed, SPEED_BASE + Math.sin(first.time * 0.35) * SPEED_VARIATION);
   assert.ok(Number.isFinite(first.speed));
-  void startScoreSpeed;
   assert.ok(EDGE_CUSHION_START > 0 && EDGE_CUSHION_START < 1);
 });
 
@@ -89,7 +87,6 @@ test('same total dt -> same result across render chunking', () => {
     return snapshot(state);
   }
 
-  const a = run([total]);
   // single total chunk == two halves only if total <= MAX_DT; use <=MAX_DT chunks
   const halves = run([total / 2, total / 2]);
   const quarters = run([total / 4, total / 4, total / 4, total / 4]);
@@ -103,7 +100,6 @@ test('same total dt -> same result across render chunking', () => {
     assert.ok(Math.abs(halves[k] - tenths[k]) < 1e-9, `${k}: halves vs tenths`);
     assert.ok(Math.abs(halves[k] - fine[k]) < 1e-9, `${k}: halves vs fine`);
   }
-  void a;
 });
 
 test('MAX_SUBSTEPS prevents spiral; backlog dropped', () => {

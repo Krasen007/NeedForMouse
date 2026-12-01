@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CIRCUIT_LENGTH, roadPoint, getActiveMapConfig, ROAD } from "./road.js";
+import { COLORS, HUD_COLORS } from "./palette.js";
 
 const METERS_TO_KMH = 3.6;
 const METERS_TO_KM = 0.001;
@@ -116,11 +117,11 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   ctx.clip();
 
   // Dark radar fill
-  ctx.fillStyle = "rgba(10, 16, 28, 0.78)";
+  ctx.fillStyle = HUD_COLORS.radarFill;
   ctx.fillRect(0, 0, size, size);
 
   // Subtle rotating city street-grid lines
-  ctx.strokeStyle = "rgba(110, 145, 190, 0.16)";
+  ctx.strokeStyle = HUD_COLORS.radarGrid;
   ctx.lineWidth = 1;
   const gridStep = 40;
   const gx0 = Math.floor((px - 220) / gridStep) * gridStep;
@@ -158,12 +159,12 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
     ctx.stroke();
   };
 
-  drawPath(track.main, true, "rgba(0, 0, 0, 0.7)", 8);
-  drawPath(track.main, true, "#d8ff4d", 4.5);
+  drawPath(track.main, true, HUD_COLORS.routeCasing, 8);
+  drawPath(track.main, true, COLORS.lime, 4.5);
 
   // Shortcut branches in cyan
   for (const br of track.branches || []) {
-    drawPath(br, false, "#00e5ff", 3);
+    drawPath(br, false, COLORS.cyan, 3);
   }
 
   // Start/Finish line + checkpoint markers on the procedural loop
@@ -173,7 +174,7 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
     const [sx, sy] = toMap(sf.x, sf.z);
     const [nx, ny] = toMap(sfNext.x, sfNext.z);
     const ang = Math.atan2(ny - sy, nx - sx) + Math.PI / 2;
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = COLORS.white;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(sx - Math.cos(ang) * 6, sy - Math.sin(ang) * 6);
@@ -184,8 +185,8 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
     const cp = track.main[Math.floor(frac * track.main.length)];
     if (!cp) continue;
     const [cx, cy] = toMap(cp.x, cp.z);
-    ctx.fillStyle = "#00e5ff";
-    ctx.strokeStyle = "#09101d";
+    ctx.fillStyle = COLORS.cyan;
+    ctx.strokeStyle = HUD_COLORS.checkpointOutline;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
@@ -198,8 +199,8 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   for (const racer of racers) {
     roadPoint(racer.s, racer.lane || 0, pt);
     const [rx, ry] = toMap(pt.x, pt.z);
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#09101d";
+    ctx.fillStyle = COLORS.white;
+    ctx.strokeStyle = HUD_COLORS.checkpointOutline;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
@@ -208,8 +209,8 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   }
 
   // Player arrow at center pointing up
-  ctx.fillStyle = "#00e5ff";
-  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = COLORS.cyan;
+  ctx.strokeStyle = COLORS.white;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(r, r - 9);
@@ -223,7 +224,7 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   ctx.restore();
 
   // Outer radar ring
-  ctx.strokeStyle = "rgba(230, 244, 255, 0.85)";
+  ctx.strokeStyle = HUD_COLORS.outerRing;
   ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.arc(r, r, r - 3, 0, Math.PI * 2);
@@ -242,7 +243,7 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
   ctx.clearRect(0, 0, size, size);
 
   // Inner dark dial backing
-  ctx.fillStyle = "rgba(8, 14, 26, 0.68)";
+  ctx.fillStyle = HUD_COLORS.tachometerFill;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fill();
@@ -251,15 +252,15 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
   const redSplit = startAngle + span * 0.72;
   ctx.lineCap = "round";
   ctx.lineWidth = 7;
-  ctx.strokeStyle = "#00d4ff";
-  ctx.shadowColor = "#00d4ff";
+  ctx.strokeStyle = HUD_COLORS.tachometerCyan;
+  ctx.shadowColor = HUD_COLORS.tachometerCyan;
   ctx.shadowBlur = 12;
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 6, startAngle, redSplit);
   ctx.stroke();
 
-  ctx.strokeStyle = "#ff294d";
-  ctx.shadowColor = "#ff294d";
+  ctx.strokeStyle = HUD_COLORS.tachometerRed;
+  ctx.shadowColor = HUD_COLORS.tachometerRed;
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 6, redSplit + 0.05, endAngle);
   ctx.stroke();
@@ -269,12 +270,12 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
   const nStart = Math.PI * 0.82;
   const nEnd = Math.PI * 1.18;
   ctx.lineWidth = 4;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+  ctx.strokeStyle = HUD_COLORS.boostTrack;
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 18, nStart, nEnd);
   ctx.stroke();
 
-  ctx.strokeStyle = "#38f2ff";
+  ctx.strokeStyle = HUD_COLORS.boostFill;
   ctx.beginPath();
   ctx.arc(
     cx,
@@ -296,7 +297,7 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     const sa = Math.sin(a);
     const rOuter = radius - 3;
     const rInner = radius - 10;
-    ctx.strokeStyle = i >= 8 ? "#ff4466" : "rgba(225, 240, 255, 0.85)";
+    ctx.strokeStyle = i >= 8 ? HUD_COLORS.tickRed : HUD_COLORS.tickNeutral;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(cx + ca * rInner, cy + sa * rInner);
@@ -304,7 +305,7 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     ctx.stroke();
 
     const rNum = radius - 19;
-    ctx.fillStyle = i >= 8 ? "#ff5c77" : "rgba(225, 240, 255, 0.9)";
+    ctx.fillStyle = i >= 8 ? HUD_COLORS.numberRed : HUD_COLORS.numberNeutral;
     ctx.fillText(String(i), cx + ca * rNum, cy + sa * rNum);
   }
 
@@ -314,7 +315,7 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     Math.max(0, (Number.isFinite(rpm) ? rpm : 0) / 10),
   );
   const needleAngle = startAngle + rpmFrac * span;
-  ctx.strokeStyle = "#ff3355";
+  ctx.strokeStyle = HUD_COLORS.needle;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(cx, cy);

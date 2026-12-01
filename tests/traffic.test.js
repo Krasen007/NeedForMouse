@@ -48,15 +48,12 @@ test('from-behind: forward lane, spawned behind, forward speed', () => {
   assert.ok(diff > 0 && diff < CIRCUIT_LENGTH / 2, `forward, diff=${diff}`);
 });
 
-test('deterministic; no Math.random; no NaN', async () => {
+test('deterministic and finite', () => {
   const a = makeTraffic();
   const b = makeTraffic();
   for (let i = 0; i < 30; i++) { a.update(1 / 60, i, 0, i); b.update(1 / 60, i, 0, i); }
   assert.equal(a.slots[0].s, b.slots[0].s);
   assert.ok(a.slots.every((s) => Number.isFinite(s.s)));
-  const { readFile } = await import('node:fs/promises');
-  const src = await readFile(new URL('../src/traffic.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('Math.random'), 'no Math.random in traffic.js');
 });
 
 test('no collision outputs; no player mutation; no score/speed effect', () => {

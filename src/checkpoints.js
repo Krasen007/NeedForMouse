@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CIRCUIT_LENGTH, ROAD, roadPoint, roadYaw } from './road.js';
+import { CHECKPOINT_COLORS, COLORS } from './palette.js';
 
 export const CHECKPOINT_FRACTIONS = [0.25, 0.5, 0.75];
 
@@ -18,7 +19,7 @@ function makeCheckerTexture() {
   const ch = h / rows;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fbff' : '#121622';
+      ctx.fillStyle = (r + c) % 2 === 0 ? CHECKPOINT_COLORS.checkerLight : CHECKPOINT_COLORS.checkerDark;
       ctx.fillRect(c * cw, r * ch, cw, ch);
     }
   }
@@ -37,18 +38,18 @@ function makeStartFinishBannerTexture() {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.fillStyle = '#0e1424';
+  ctx.fillStyle = CHECKPOINT_COLORS.bannerBackground;
   ctx.fillRect(0, 0, w, h);
 
   // Checkered borders
   const sq = 16;
   for (let x = 0; x < w; x += sq) {
-    ctx.fillStyle = (x / sq) % 2 === 0 ? '#ffffff' : '#111624';
+    ctx.fillStyle = (x / sq) % 2 === 0 ? COLORS.white : CHECKPOINT_COLORS.bannerCheckerDark;
     ctx.fillRect(x, 0, sq, 14);
     ctx.fillRect(x, h - 14, sq, 14);
   }
 
-  ctx.fillStyle = '#00e5ff';
+  ctx.fillStyle = CHECKPOINT_COLORS.bannerText;
   ctx.font = 'italic 900 44px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -67,11 +68,10 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
   const checkerTex = makeCheckerTexture();
   const bannerTex = makeStartFinishBannerTexture();
 
-  // 1. Start / Finish Line Gantry + Checkered Strip at s = 0 (and CIRCUIT_LENGTH)
   const startFinish = new THREE.Group();
   const stripMat = new THREE.MeshStandardMaterial({
     map: checkerTex,
-    color: 0xffffff,
+    color: COLORS.white,
     roughness: 0.4,
     metalness: 0.1,
   });
@@ -80,8 +80,8 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
   strip.position.y = 0.026;
   startFinish.add(strip);
 
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.45, metalness: 0.7 });
-  const neonMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, toneMapped: false });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: CHECKPOINT_COLORS.pillar, roughness: 0.45, metalness: 0.7 });
+  const neonMat = new THREE.MeshBasicMaterial({ color: CHECKPOINT_COLORS.neon, toneMapped: false });
   for (const side of [-1, 1]) {
     const px = side * (ROAD.halfWidth + 0.65);
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 6.4, 0.65), pillarMat);
@@ -99,17 +99,16 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
   startFinish.add(banner);
   group.add(startFinish);
 
-  // 2. Procedural Visual Checkpoints along the circuit
   const gates = CHECKPOINT_FRACTIONS.map((frac, index) => {
     const gate = new THREE.Group();
     const gateMat = new THREE.MeshBasicMaterial({
-      color: 0x00e5ff,
+      color: CHECKPOINT_COLORS.neon,
       transparent: true,
       opacity: 0.78,
       toneMapped: false,
     });
     const roadLineMat = new THREE.MeshBasicMaterial({
-      color: 0x00e5ff,
+      color: CHECKPOINT_COLORS.neon,
       transparent: true,
       opacity: 0.82,
       toneMapped: false,
@@ -162,8 +161,8 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
     for (const g of gates) {
       g.passed = false;
       g.flash = 0;
-      g.gateMat.color.setHex(0x00e5ff);
-      g.roadLineMat.color.setHex(0x00e5ff);
+      g.gateMat.color.set(CHECKPOINT_COLORS.neon);
+      g.roadLineMat.color.set(CHECKPOINT_COLORS.neon);
     }
     placeAll();
   }
@@ -190,12 +189,13 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
       }
       if (g.flash > 0) {
         g.flash = Math.max(0, g.flash - safeDt * 1.8);
-        const col = g.flash > 0.15 ? 0xd8ff4d : 0x00e5ff;
-        g.gateMat.color.setHex(col);
-        g.roadLineMat.color.setHex(col);
+        const color = g.flash > 0.15 ? CHECKPOINT_COLORS.flash : CHECKPOINT_COLORS.neon;
+        g.gateMat.color.set(color);
+        g.roadLineMat.color.set(color);
       } else {
-        g.gateMat.color.setHex(g.passed ? 0x7ee8c0 : 0x00e5ff);
-        g.roadLineMat.color.setHex(g.passed ? 0x7ee8c0 : 0x00e5ff);
+        const color = g.passed ? CHECKPOINT_COLORS.passed : CHECKPOINT_COLORS.neon;
+        g.gateMat.color.set(color);
+        g.roadLineMat.color.set(color);
       }
     }
   }

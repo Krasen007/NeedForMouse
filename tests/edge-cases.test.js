@@ -18,7 +18,7 @@ test('narrow + wide + innerWidth=0 aspect/input guards; no NaN', () => {
   // sim finite under stress
   let s = createSimState();
   for (let i = 0; i < 1000; i++) {
-    s = stepSim(s, clampDt(Math.random() < 0 ? 1 : 0.016), { u: NaN, keyTarget: NaN });
+    s = stepSim(s, clampDt(0.016), { u: NaN, keyTarget: NaN });
     assert.ok(Number.isFinite(s.offset) && Number.isFinite(s.s) && Number.isFinite(s.steer));
     assert.ok(s.offset <= ROAD.driveHalf + 1e-9 && s.offset >= -ROAD.driveHalf - 1e-9);
   }

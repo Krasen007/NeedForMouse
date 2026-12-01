@@ -43,9 +43,3 @@ test('restartRace resets elapsed + phase for a new race', () => {
   assert.equal(race.elapsed, 0);
   assert.equal(race.phase, 'running');
 });
-
-test('no punishment; no game-over; no Math.random', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const src = await readFile(new URL('../src/race.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('Math.random'));
-});

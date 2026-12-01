@@ -26,12 +26,10 @@ test('near edge returns toward center; never beyond driveHalf', () => {
 
 test('no score reset; no speed loss; no failure; finite', () => {
   let s = { ...createSimState(), offset: driveHalf * 0.99 };
-  const speed0 = s.speed;
   const out = stepSim(s, FIXED_DT, { u: 1 });
   assert.ok(Number.isFinite(out.speed));
   // speed is purely time-based; edge does not reduce it
   assert.equal(out.speed, SPEED_BASE + Math.sin(out.time * 0.35) * SPEED_VARIATION);
-  void speed0;
   // clamp remains
   assert.ok(Math.abs(out.offset) <= driveHalf + 1e-9);
 });
