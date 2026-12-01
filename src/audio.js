@@ -112,7 +112,7 @@ export function createAudio() {
   function ensure() {
     if (!available) return false;
     if (ctx) {
-      if (ctx.state === 'suspended') ctx.resume().catch(console.warn);
+      if (ctx.state === 'suspended') Promise.resolve(ctx.resume()).catch(console.warn);
       return true;
     }
 
@@ -232,7 +232,7 @@ export function createAudio() {
 
   function update(speed) {
     if (!ctx || !running) return;
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended') Promise.resolve(ctx.resume()).catch(console.warn);
     const s = Number.isFinite(speed) ? speed : 0;
     lastSpeed = s;
     const now = ctx.currentTime;
@@ -380,8 +380,8 @@ export function createAudio() {
 
   function setPaused(paused) {
     if (!ctx || !running) return;
-    if (paused) ctx.suspend().catch(console.warn);
-    else ctx.resume().catch(console.warn);
+    if (paused) Promise.resolve(ctx.suspend()).catch(console.warn);
+    else Promise.resolve(ctx.resume()).catch(console.warn);
   }
 
   function reset() {

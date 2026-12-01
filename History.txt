@@ -114,3 +114,7 @@ when in the Showcase view the car sounds should stop, and the music should play 
 [User Request]:
 audit the codebase against code-quality-and-design-system-playbook.md and report findings (read-only, no code edits)
 ---
+[User Request]:
+the rotating car from lap 1 should be in all laps and on lap 4 it should show multiple cars side by side, when i pick a new car from the menu it should rotate, so the main logic is kept
+
+after that also implement [todo.md](file:///f%3A/AI/repos/NeedForMouse/todo.md) or improve on it, some of it was already done.

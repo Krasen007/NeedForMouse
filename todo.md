@@ -65,9 +65,19 @@ Clean / verified-good (so you don't get a false-positive plan)
 - No .skip/.only in tests; determinism/finite-guard tests are real.
 - Sim design (fixed step, deterministic hash, bounded pools, finiteOr/clamp at input boundaries) is sound — those guards are justified, not R4 slop.
 Framework/generator/CSS-module-specific rules (Part 3-B cascade, purge safelists, CSS-modules TS interop) have no surface in this plain-ESM + hand-written-CSS + no-codegen project; verified by absence of those constructs.
-Proposed fix order (for when you want it — I'll wait for your go)
-1. main.js:494 precedence bug + delete .variant-label CSS (one-line, real defect).
-2. Token pass: add spacing/radius/type/motion/z-index tokens to :root; replace literal duplicates with var(); add a hud.js/checkpoints.js palette constant module + a CSS↔JS parity test. (Biggest win, touches many files — needs GDD sync per AGENTS.md.)
-3. Audio promises: .catch on the three resume()/suspend() calls; add console.warn to the two silent catches.
-4. De-dupe: resetRunState() + buildOptionButtons(); then split main.js.
-5. Prune weak tests: drop tautological/prose asserts and the dead Math.random() < 0; replace "no Math.random" greps with a determinism assertion if still wanted.
+## Implementation status (2026-12-01)
+
+This audit's original counts and line references are a snapshot, not a fresh whole-repository re-audit. The following items were rechecked while implementing the requested garage update:
+
+- **Done since the audit:** the variant icon fallback is correctly parenthesized as `icons[variant] || ''`, `.variant-label` is absent, `resetRunState()` is shared by start/restart, and the two formerly silent visual-feature catches now log warnings.
+- **Done in this task:** all `AudioContext.resume()` / `suspend()` calls now handle rejected promises; the Lap 4+ showcase uses the existing garage-car lineup and renders all variants rotating side by side. The selected variant and paint still carry into the next race.
+- **No longer applicable as originally written:** the audit's duplicate `showcaseCam` / `orbitCam` finding was not present when rechecked.
+
+### Remaining work, prioritized
+
+1. **R19 / token hygiene:** introduce and apply spacing, radius, typography, motion, and z-index tokens; reconcile CSS and canvas palette values. This is a broad multi-file pass and should include a CSS/JS parity test.
+2. **R11 / duplication:** consolidate the three option-button builders. Keep `resetRunState()` as the shared reset path; consider splitting `main.js` only when a focused feature needs it.
+3. **R9 / tests:** replace weak source-text/prose assertions and dead test expressions with behavior-level checks where practical.
+4. **R4 / DOM guards and R18 / comments:** verify each guard or narrative comment before trimming; do not remove defensive handling without confirming the DOM contract.
+
+The original audit findings above remain useful context, but revalidate their exact counts and line references before using them as current measurements.

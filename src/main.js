@@ -164,9 +164,10 @@ function createGarageCars() {
 
   const spacing = 7;
   const startX = -spacing * (CAR_VARIANTS.length - 1) / 2;
+  selectedGarageCar = clamp(variantIndex, 0, CAR_VARIANTS.length - 1);
 
   CAR_VARIANTS.forEach((variant, idx) => {
-    const paint = CAR_PAINTS[(idx + paintIndex) % CAR_PAINTS.length];
+    const paint = CAR_PAINTS[(idx + paintIndex - selectedGarageCar + CAR_PAINTS.length) % CAR_PAINTS.length];
     const gc = createCar(scene, { detail: 'player', paint, variant });
     gc.car.setHat(CAR_HATS[hatIndex]);
     gc.car.setMode(mode);
@@ -182,9 +183,8 @@ function createGarageCars() {
   syncSwatchActive();
 }
 
-function moveGarageCameraTo(idx) {
+function selectGarageCar(idx) {
   selectedGarageCar = clamp(idx, 0, Math.max(0, garageCars.length - 1));
-  // Sync global paint/variant to the selected garage car so Continue uses it
   const gc = garageCars[selectedGarageCar];
   if (gc) {
     variantIndex = CAR_VARIANTS.indexOf(gc.variant);
@@ -200,8 +200,9 @@ function setAllGarageCarsPaint(paintHex) {
   paintIndex = CAR_PAINTS.indexOf(paintHex);
   if (paintIndex < 0) paintIndex = 0;
   for (let i = 0; i < garageCars.length; i++) {
-    garageCars[i].car.setPaint(CAR_PAINTS[(i + paintIndex) % CAR_PAINTS.length]);
-    garageCars[i].paint = CAR_PAINTS[(i + paintIndex) % CAR_PAINTS.length];
+    const paint = CAR_PAINTS[(i + paintIndex - selectedGarageCar + CAR_PAINTS.length) % CAR_PAINTS.length];
+    garageCars[i].car.setPaint(paint);
+    garageCars[i].paint = paint;
   }
   syncSwatchActive();
 }
@@ -445,6 +446,7 @@ function populateSwatches(container, requireUnlock = true) {
       if (requireUnlock && !state.unlockPaint) return;
       paintIndex = idx;
       car.setPaint(CAR_PAINTS[paintIndex]);
+      if (garageCars.length) setAllGarageCarsPaint(CAR_PAINTS[paintIndex]);
       audio.sparkle();
       syncSwatchActive();
     });
@@ -472,6 +474,7 @@ function populateCustom(container, requireUnlock = true) {
       if (requireUnlock && !state.unlockCustomize) return;
       hatIndex = idx;
       car.setHat(CAR_HATS[hatIndex]);
+      for (const gc of garageCars) gc.car.setHat(CAR_HATS[hatIndex]);
       audio.sparkle();
       syncHatActive();
     });
@@ -497,11 +500,13 @@ function populateVariants(container, requireUnlock = true) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (requireUnlock && !state.unlockPaint) return;
-      variantIndex = idx;
+      if (garageCars.length) selectGarageCar(idx);
+      else variantIndex = idx;
       scene.remove(car.group);
       car = createCar(scene, { detail: 'player', paint: CAR_PAINTS[paintIndex], variant: CAR_VARIANTS[variantIndex] });
       car.setHat(CAR_HATS[hatIndex]);
       car.setMode(mode);
+      car.group.visible = garageCars.length === 0;
       audio.sparkle();
       syncVariantActive();
       syncSwatchActive();
@@ -964,26 +969,53 @@ function tick(now) {
     audio.setShowcase(true);
     showcaseAngle += renderDt * 0.35;
     const baseYaw = roadYaw(presented.s);
-    // Always show the single player car rotating slowly (after any lap).
-    car.update({
-      x: carPoint.x,
-      z: carPoint.z,
-      yaw: baseYaw + showcaseAngle * 0.5,
-      steer: 0,
-      speed: 0,
-      dt: 0,
-      renderDt,
-      time: presented.time,
-      lateralVelocity: 0,
-      distance: presented.distance,
-      spinDistance: presented.distance,
-      sparkleBoost: 0.15,
-    });
-    const camAngle = baseYaw + 0.45;
-    camera.position.set(carPoint.x - Math.sin(camAngle) * 6.5, 2.15, carPoint.z - Math.cos(camAngle) * 6.5);
-    camera.lookAt(carPoint.x, 0.95, carPoint.z);
     camera.fov = FOV;
     camera.updateProjectionMatrix();
+    if (garageCars.length) {
+      for (const gc of garageCars) {
+        gc.car.update({
+          x: gc.baseX,
+          z: 0,
+          yaw: showcaseAngle * 0.5,
+          steer: 0,
+          speed: 0,
+          dt: 0,
+          renderDt,
+          time: presented.time,
+          lateralVelocity: 0,
+          distance: 0,
+          spinDistance: 0,
+          sparkleBoost: 0.15,
+        });
+      }
+      const firstX = garageCars[0].baseX;
+      const lastX = garageCars[garageCars.length - 1].baseX;
+      const lineupWidth = Math.abs(lastX - firstX) + CAR.width + 2.5;
+      const viewDistance = Math.max(
+        12,
+        lineupWidth / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect()),
+      );
+      camera.position.set(0, Math.max(3.2, viewDistance * 0.22), -viewDistance);
+      camera.lookAt(0, 0.95, 0);
+    } else {
+      car.update({
+        x: carPoint.x,
+        z: carPoint.z,
+        yaw: baseYaw + showcaseAngle * 0.5,
+        steer: 0,
+        speed: 0,
+        dt: 0,
+        renderDt,
+        time: presented.time,
+        lateralVelocity: 0,
+        distance: presented.distance,
+        spinDistance: presented.distance,
+        sparkleBoost: 0.15,
+      });
+      const camAngle = baseYaw + 0.45;
+      camera.position.set(carPoint.x - Math.sin(camAngle) * 6.5, 2.15, carPoint.z - Math.cos(camAngle) * 6.5);
+      camera.lookAt(carPoint.x, 0.95, carPoint.z);
+    }
   } else {
     audio.setShowcase(false);
     car.update({
@@ -1047,6 +1079,10 @@ function tick(now) {
     const showVariantGarage = state.totalLaps === 3 || state.totalLaps >= 4;
     const showCustomGarage = state.totalLaps >= 4 && state.totalLaps % 2 === 0;
     const showAnyGarage = showPaintGarage || showVariantGarage || showCustomGarage;
+    if (state.totalLaps >= 4) {
+      car.group.visible = false;
+      createGarageCars();
+    }
     stageMenuEl?.classList.toggle('garage-mode', showAnyGarage);
     if (stageTitleEl) stageTitleEl.textContent = showAnyGarage ? 'Garage' : 'Next Map';
     garageSwatchesEl?.classList.toggle('hidden', !showAnyGarage);
