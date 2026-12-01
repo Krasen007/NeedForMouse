@@ -93,3 +93,6 @@ Lap 4+ should also include the car model picker also make the cars show one next
 ---
 [User Request]:
 extract the music logic from the game, and create a GUI where i can visually view how the random loop is working, similar to FL studio, save this into a musicgenerator.html file
+---
+[User Request]:
+fix the rock soundtrack: bass beat varies per seed, kick is punchy and audible, snare has noise burst snap, hi-hat is clearly audible with noise ticks

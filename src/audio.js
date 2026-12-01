@@ -31,6 +31,19 @@ export function rockIntensity(speed) {
   return 0.35 + rockSpeedFactor(speed) * 0.65;
 }
 
+/** Create a white-noise buffer for drums (snare/hi-hat) using deterministic hash. */
+function createNoiseBuffer(ctx) {
+  const length = ctx.sampleRate * 0.5;
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let seed = 12345;
+  for (let i = 0; i < length; i++) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    data[i] = (seed / 0x7fffffff) * 2 - 1;
+  }
+  return buffer;
+}
+
 export function createAudio() {
   let ctx = null;
   let master = null;
@@ -38,6 +51,7 @@ export function createAudio() {
   let engineFilter = null;
   let oscA = null;
   let oscB = null;
+  let noiseBuffer = null;
   let muted = false;
   let running = false;
   let available = true;
@@ -59,10 +73,20 @@ export function createAudio() {
       const isFill = bar === 3 && stepInBar >= 10;
       const phrase = Math.floor(stepInBar / 4);
       const pick = hash(s * 17 + i * 7);
+      const pick2 = hash(s * 53 + i * 13);
 
-      const bass = isBridge
-        ? bridgeRoots[phrase]
-        : ROCK_SCALE[pick < 0.65 ? phrase : Math.min(ROCK_SCALE.length - 1, phrase + 2)];
+      // Bass: vary the scale offset per seed so different maps get different basslines
+      const bassOffset = Math.floor(pick2 * 3); // 0,1,2
+      const bassIdx = isBridge
+        ? phrase
+        : Math.min(ROCK_SCALE.length - 1, phrase + bassOffset + (pick < 0.5 ? 0 : 2));
+      const bass = isBridge ? bridgeRoots[phrase] : ROCK_SCALE[bassIdx];
+
+      // Drum pattern variations per seed (deterministic but different per map)
+      const kickOn = stepInBar % 4 === 0 || (pick2 > 0.8 && stepInBar % 8 === 4);
+      const snareOn = stepInBar % 4 === 2 || (pick2 > 0.85 && stepInBar % 8 === 6);
+      const hatOn = stepInBar % 2 === 1;
+
       const accent = stepInBar % 2 === 0 || pick > 0.7;
       const chordIdx = (phrase + Math.floor(hash(s * 31 + i * 11) * 4)) % ROCK_SCALE.length;
       const chord = accent ? ROCK_SCALE[chordIdx] * 2 : 0;
@@ -76,7 +100,7 @@ export function createAudio() {
         lead = leadNotes[Math.floor(hash(s * 43 + i) * leadNotes.length)];
       }
 
-      out.push({ bass, chord, lead, fill: isFill, stepInBar });
+      out.push({ bass, chord, lead, fill: isFill, stepInBar, kickOn, snareOn, hatOn });
     }
     return out;
   }
@@ -131,6 +155,12 @@ export function createAudio() {
 
     oscA.start();
     oscB.start();
+
+    // Create noise buffer once for drums (guard for mock contexts)
+    if (typeof ctx.createBuffer === 'function') {
+      noiseBuffer = createNoiseBuffer(ctx);
+    }
+
     return true;
   }
 
@@ -170,15 +200,21 @@ export function createAudio() {
         const tomFreq = 380 - (step.stepInBar - 10) * 42;
         tone(tomFreq, nextBeatTime, 0.09, 'triangle', 0.12 * drive);
         tone(tomFreq * 0.6, nextBeatTime, 0.08, 'sine', 0.11 * drive);
-      } else if (idx % 4 === 0) {
-        tone(110, nextBeatTime, 0.1, 'sine', 0.16 * drive);
-        if (energy > 0.72) tone(80, nextBeatTime, 0.06, 'sine', 0.1 * energy);
-      } else if (idx % 4 === 2) {
-        tone(360, nextBeatTime, 0.08, 'square', 0.07 * drive);
-        tone(220, nextBeatTime, 0.09, 'triangle', 0.08 * drive);
       }
-      if (idx % 2 === 1 || energy > 0.82) {
-        tone(1320 + (idx % 4) * 110, nextBeatTime, 0.035, 'triangle', 0.008 + energy * 0.012);
+      // Drums driven by pattern flags (kickOn/snareOn/hatOn vary per seed)
+      if (step.kickOn) {
+        // Punchy kick: low sine with quick decay, louder
+        tone(60, nextBeatTime, 0.12, 'sine', 0.22 * drive);
+        if (energy > 0.7) tone(45, nextBeatTime + 0.03, 0.08, 'sine', 0.12 * drive);
+      }
+      if (step.snareOn) {
+        // Snare: noise burst + short tone snap
+        noiseBurst(nextBeatTime, 0.1, 0.14 * drive);
+        tone(200, nextBeatTime, 0.05, 'square', 0.09 * drive);
+      }
+      if (step.hatOn) {
+        // Hi-hat: short noise tick, audible volume
+        noiseBurst(nextBeatTime, 0.035, 0.06 + energy * 0.04);
       }
       nextBeatTime += beatDuration;
       beatStep++;
@@ -218,6 +254,26 @@ export function createAudio() {
     gain.connect(master);
     osc.start(when);
     osc.stop(when + duration + 0.05);
+  }
+
+  /** Play a short burst of filtered white noise (for snare/hi-hat). */
+  function noiseBurst(when, duration, volume) {
+    if (!ctx || !master || !noiseBuffer) return;
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'highpass';
+    bp.frequency.value = 3000;
+    const gain = ctx.createGain();
+    const v = Math.min(volume, 0.18);
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.linearRampToValueAtTime(v, when + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+    noise.connect(bp);
+    bp.connect(gain);
+    gain.connect(master);
+    noise.start(when);
+    noise.stop(when + duration + 0.05);
   }
 
   function horn(kind = 'toot') {
