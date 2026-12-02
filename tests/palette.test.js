@@ -13,9 +13,15 @@ test('road palette keeps its exact day and dusk values', () => {
     asphalt: 0x353947,
     edge: 0x00e5ff,
     dash: 0xfff4d6,
+    centerLine: 0xffc23d,
+    shoulder: 0xf4f8ff,
+    curb: 0x8a94a6,
     duskAsphalt: 0x262d42,
     duskEdge: 0x7ef3ff,
     duskDash: 0xfff0cc,
+    duskCenterLine: 0xffd166,
+    duskShoulder: 0xdff2ff,
+    duskCurb: 0x39465c,
   });
 });
 

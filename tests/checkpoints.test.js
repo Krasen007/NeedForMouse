@@ -22,3 +22,19 @@ test('createCheckpoints places start/finish gantry and 3 procedural gates', () =
   cp.reset();
   assert.equal(cp.gates[0].passed, false);
 });
+
+test('gates pulse ribbons and expose a safe next-turn beacon', () => {
+  const cp = createCheckpoints(new THREE.Scene());
+  assert.ok(cp.gates.every((g) => g.ribbonMat));
+  cp.update(1 / 60, 0);
+  for (const g of cp.gates) {
+    assert.ok(Number.isFinite(g.ribbonMat.opacity));
+    assert.ok(g.ribbonMat.opacity >= 0.1 && g.ribbonMat.opacity <= 0.34);
+  }
+  const turn = cp.nextTurn;
+  assert.equal(typeof turn.visible, 'boolean');
+  assert.ok(Number.isFinite(turn.distance) && Number.isFinite(turn.direction));
+  if (typeof document === 'undefined') assert.equal(cp.beacon, null);
+  assert.doesNotThrow(() => cp.update(1 / 60, CIRCUIT_LENGTH * 0.5));
+  assert.doesNotThrow(() => cp.update(NaN, NaN));
+});

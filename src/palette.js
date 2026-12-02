@@ -62,3 +62,24 @@ export const FX_COLORS = Object.freeze({
   sparkle: '#ffffff',
   rain: '#a6e9ff',
 });
+
+export const NEON_COLORS = Object.freeze({
+  cyan: '#00e5ff',
+  magenta: '#ff2f7e',
+  amber: '#ffb36b',
+  violet: '#b07bff',
+  lime: '#d8ff4d',
+});
+
+export const SKY_COLORS = Object.freeze({
+  dayTop: '#167cd6',
+  dayMid: '#74d3f7',
+  dayHorizon: '#fff0cb',
+  dayBelow: '#3f8a88',
+  duskTop: '#050d16',
+  duskMid: '#143642',
+  duskHorizon: '#1d5b5f',
+  duskBelow: '#050b12',
+  fogDay: '#daf0fa',
+  fogDusk: '#0b1a20',
+});

@@ -183,6 +183,122 @@ export function createConfetti(scene, { count = 160 } = {}) {
   return { burst, update, get count() { return count; } };
 }
 
+/** Dusk rooster-tail mist from the rear tires; bounded deterministic pool. */
+export function createTireSpray(scene, { count = 40 } = {}) {
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const velocities = new Float32Array(count * 3);
+  const lifes = new Float32Array(count);
+  const maxLifes = new Float32Array(count);
+  for (let i = 0; i < count; i++) positions[i * 3 + 1] = -999;
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
+
+  const points = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({
+      size: 0.55,
+      map: glowTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    }),
+  );
+  points.frustumCulled = false;
+  scene.add(points);
+
+  let cursor = 0;
+  let emitClock = 0;
+  let emitTick = 0;
+  const color = new THREE.Color();
+
+  function emit(x, y, z, vx, vy, vz, life) {
+    const i = cursor++ % count;
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = y;
+    positions[i * 3 + 2] = z;
+    velocities[i * 3] = vx;
+    velocities[i * 3 + 1] = vy;
+    velocities[i * 3 + 2] = vz;
+    lifes[i] = life;
+    maxLifes[i] = life;
+  }
+
+  function update(dt, { active = false, x = 0, z = 0, yaw = 0, speed = 0 } = {}) {
+    const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    const safeSpeed = Number.isFinite(speed) ? speed : 0;
+
+    if (active && safeSpeed > 22) {
+      emitClock += safeDt;
+      const interval = 0.018;
+      const cos = Math.cos(Number.isFinite(yaw) ? yaw : 0);
+      const sin = Math.sin(Number.isFinite(yaw) ? yaw : 0);
+      while (emitClock >= interval) {
+        emitClock -= interval;
+        emitTick++;
+        const burst = 1 + Math.min(2, Math.floor((safeSpeed - 22) / 14));
+        for (let k = 0; k < burst; k++) {
+          for (const side of [-1, 1]) {
+            const lx = side * 0.82;
+            const lz = 1.55;
+            const wx = x + cos * lx + sin * lz;
+            const wz = z - sin * lx + cos * lz;
+            const h1 = hash(emitTick * 7 + side * 3 + k * 11);
+            const h2 = hash(emitTick * 13 + side * 5 + k * 17);
+            const h3 = hash(emitTick * 19 + side * 7 + k * 23);
+            const back = 4.2 + h1 * 3.2;
+            emit(
+              wx + (h2 - 0.5) * 0.35,
+              0.16 + h3 * 0.22,
+              wz + (h1 - 0.5) * 0.35,
+              sin * back + cos * (h2 - 0.5) * 2.4,
+              1.7 + h2 * 2.0,
+              cos * back - sin * (h2 - 0.5) * 2.4,
+              0.42 + h3 * 0.34,
+            );
+          }
+        }
+      }
+    } else {
+      emitClock = 0;
+    }
+
+    for (let i = 0; i < count; i++) {
+      if (lifes[i] <= 0) {
+        if (positions[i * 3 + 1] !== -999) positions[i * 3 + 1] = -999;
+        continue;
+      }
+      lifes[i] -= safeDt;
+      if (lifes[i] <= 0) {
+        positions[i * 3 + 1] = -999;
+        continue;
+      }
+      const drag = 1 - Math.min(0.9, safeDt * 2.2);
+      velocities[i * 3] *= drag;
+      velocities[i * 3 + 2] *= drag;
+      velocities[i * 3 + 1] -= 3.6 * safeDt;
+      positions[i * 3] += velocities[i * 3] * safeDt;
+      positions[i * 3 + 1] = Math.max(0.03, positions[i * 3 + 1] + velocities[i * 3 + 1] * safeDt);
+      positions[i * 3 + 2] += velocities[i * 3 + 2] * safeDt;
+      const fade = lifes[i] / maxLifes[i];
+      color.setHex(0xcdeeff).multiplyScalar(fade * 0.8);
+      colors[i * 3] = color.r;
+      colors[i * 3 + 1] = color.g;
+      colors[i * 3 + 2] = color.b;
+    }
+
+    geometry.attributes.position.needsUpdate = true;
+    geometry.attributes.color.needsUpdate = true;
+  }
+
+  return { update, get count() { return count; } };
+}
+
 /** High-speed 3D rain streaks for Miami night mode; bounded pool; deterministic. */
 export function createRain(scene, { count = 240 } = {}) {
   const drops = new Array(count);

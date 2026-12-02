@@ -231,8 +231,11 @@ export function circuitS(s) {
 const STRIP_SAMPLES = Math.ceil((ROAD.ahead + ROAD.behind) / ROAD.step) + 1;
 
 const DASH_PERIOD = 9;
-const DASH_LENGTH = 4.5;
 const DASH_SLOTS = Math.ceil((ROAD.ahead + ROAD.behind) / DASH_PERIOD) + 2;
+const LANE_ARROW_SLOTS = 27;
+const LANE_ARROW_SPACING = 88;
+const SIDEWALK_STEP = 9;
+const SIDEWALK_POOL = Math.ceil((ROAD.ahead + ROAD.behind) / SIDEWALK_STEP) * 2 + 8;
 
 function makeStripGeometry() {
   const geometry = new THREE.BufferGeometry();
@@ -307,52 +310,63 @@ function makeDashGeometry() {
   return geometry;
 }
 
-function writeDash(positions, o, s0, s1, width) {
-  const half = width / 2;
+function writeLaneArrow(positions, idx, sCenter, lateral) {
+  const y = 0.03;
+  let slot = idx;
 
-  const tx0 = roadSlope(s0);
-  const tz0 = roadTangentZ(s0);
-  const inv0 = 1 / Math.hypot(tx0, tz0);
-  const nx0 = -tz0 * inv0;
-  const nz0 = tx0 * inv0;
-  const cx0 = roadX(s0);
-  const cz0 = roadZ(s0);
+  const quad = (sA, latA, wA, sB, latB, wB) => {
+    const txA = roadSlope(sA);
+    const tzA = roadTangentZ(sA);
+    const invA = 1 / Math.hypot(txA, tzA);
+    const nxA = -tzA * invA;
+    const nzA = txA * invA;
+    const txB = roadSlope(sB);
+    const tzB = roadTangentZ(sB);
+    const invB = 1 / Math.hypot(txB, tzB);
+    const nxB = -tzB * invB;
+    const nzB = txB * invB;
+    const ax = roadX(sA) + nxA * latA;
+    const az = roadZ(sA) + nzA * latA;
+    const bx = roadX(sB) + nxB * latB;
+    const bz = roadZ(sB) + nzB * latB;
+    const o = slot * 12;
+    positions[o] = ax - nxA * wA;
+    positions[o + 1] = y;
+    positions[o + 2] = az - nzA * wA;
+    positions[o + 3] = ax + nxA * wA;
+    positions[o + 4] = y;
+    positions[o + 5] = az + nzA * wA;
+    positions[o + 6] = bx - nxB * wB;
+    positions[o + 7] = y;
+    positions[o + 8] = bz - nzB * wB;
+    positions[o + 9] = bx + nxB * wB;
+    positions[o + 10] = y;
+    positions[o + 11] = bz + nzB * wB;
+    slot++;
+  };
 
-  const tx1 = roadSlope(s1);
-  const tz1 = roadTangentZ(s1);
-  const inv1 = 1 / Math.hypot(tx1, tz1);
-  const nx1 = -tz1 * inv1;
-  const nz1 = tx1 * inv1;
-  const cx1 = roadX(s1);
-  const cz1 = roadZ(s1);
-
-  const y = 0.02;
-  // left start, right start, left end, right end
-  positions[o] = cx0 - nx0 * half;
-  positions[o + 1] = y;
-  positions[o + 2] = cz0 - nz0 * half;
-  positions[o + 3] = cx0 + nx0 * half;
-  positions[o + 4] = y;
-  positions[o + 5] = cz0 + nz0 * half;
-  positions[o + 6] = cx1 - nx1 * half;
-  positions[o + 7] = y;
-  positions[o + 8] = cz1 - nz1 * half;
-  positions[o + 9] = cx1 + nx1 * half;
-  positions[o + 10] = y;
-  positions[o + 11] = cz1 + nz1 * half;
+  quad(sCenter - 2.4, lateral, 0.15, sCenter - 0.2, lateral, 0.15);
+  quad(sCenter - 0.2, lateral - 0.52, 0.18, sCenter + 1.2, lateral, 0.03);
+  quad(sCenter - 0.2, lateral + 0.52, 0.18, sCenter + 1.2, lateral, 0.03);
 }
 
 export const ROAD_COLORS = {
   asphalt: 0x353947,
   edge: 0x00e5ff,
   dash: 0xfff4d6,
+  centerLine: 0xffc23d,
+  shoulder: 0xf4f8ff,
+  curb: 0x8a94a6,
   duskAsphalt: 0x262d42,
   duskEdge: 0x7ef3ff,
   duskDash: 0xfff0cc,
+  duskCenterLine: 0xffd166,
+  duskShoulder: 0xdff2ff,
+  duskCurb: 0x39465c,
 };
 
 function makeWetAsphaltTextures() {
-  if (typeof document === 'undefined') return { map: null, roughnessMap: null };
+  if (typeof document === 'undefined') return { map: null, roughnessMap: null, bumpMap: null };
   const w = 256;
   const h = 256;
   const albedo = document.createElement('canvas');
@@ -364,39 +378,53 @@ function makeWetAsphaltTextures() {
   rough.width = w;
   rough.height = h;
   const rctx = rough.getContext('2d');
-  if (!actx || !rctx) return { map: null, roughnessMap: null };
 
-  // Base dark wet asphalt
-  actx.fillStyle = '#3a3f4e';
+  const bump = document.createElement('canvas');
+  bump.width = w;
+  bump.height = h;
+  const bctx = bump.getContext('2d');
+  if (!actx || !rctx || !bctx) return { map: null, roughnessMap: null, bumpMap: null };
+
+  actx.fillStyle = '#363b4a';
   actx.fillRect(0, 0, w, h);
-  rctx.fillStyle = '#626262';
+  rctx.fillStyle = '#585858';
   rctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, w, h);
 
-  // Subtle wet tire-track / puddle streaks along V (road direction)
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 54; i++) {
     const x = hash(i + 101) * w;
-    const rw = 8 + hash(i + 202) * 34;
+    const rw = 7 + hash(i + 202) * 38;
     const y = hash(i + 303) * h;
-    const rh = 48 + hash(i + 404) * 140;
-    const isWet = hash(i + 505) > 0.38;
+    const rh = 55 + hash(i + 404) * 150;
+    const isWet = hash(i + 505) > 0.34;
 
-    actx.fillStyle = isWet ? 'rgba(18, 22, 32, 0.28)' : 'rgba(92, 98, 114, 0.14)';
+    actx.fillStyle = isWet ? 'rgba(10, 14, 24, 0.42)' : 'rgba(106, 116, 138, 0.16)';
     actx.fillRect(x, y, rw, rh);
     actx.fillRect(x, y - h, rw, rh);
 
-    // Glossy puddle = very dark roughness (near 0)
-    rctx.fillStyle = isWet ? 'rgba(12, 12, 12, 0.65)' : 'rgba(145, 145, 145, 0.35)';
+    rctx.fillStyle = isWet ? 'rgba(4, 4, 4, 0.88)' : 'rgba(150, 150, 150, 0.4)';
     rctx.fillRect(x, y, rw, rh);
     rctx.fillRect(x, y - h, rw, rh);
+
+    bctx.fillStyle = isWet ? 'rgba(48, 48, 48, 0.55)' : 'rgba(138, 138, 138, 0.32)';
+    bctx.fillRect(x, y, rw, rh);
+    bctx.fillRect(x, y - h, rw, rh);
+
+    if (isWet) {
+      actx.fillStyle = 'rgba(150, 196, 235, 0.10)';
+      actx.fillRect(x + rw * 0.18, y, Math.max(1, rw * 0.16), rh);
+    }
   }
 
-  // Fine asphalt aggregate grain
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 760; i++) {
     const gx = hash(i * 3 + 11) * w;
     const gy = hash(i * 3 + 17) * h;
-    const shade = hash(i * 3 + 23) > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
-    actx.fillStyle = shade;
+    const bright = hash(i * 3 + 23) > 0.5;
+    actx.fillStyle = bright ? 'rgba(255,255,255,0.075)' : 'rgba(0,0,0,0.1)';
     actx.fillRect(gx, gy, 2, 2);
+    bctx.fillStyle = bright ? 'rgba(210,210,210,0.35)' : 'rgba(70,70,70,0.32)';
+    bctx.fillRect(gx, gy, 2, 2);
   }
 
   const map = new THREE.CanvasTexture(albedo);
@@ -407,7 +435,11 @@ function makeWetAsphaltTextures() {
   const roughnessMap = new THREE.CanvasTexture(rough);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.anisotropy = 8;
-  return { map, roughnessMap };
+
+  const bumpMap = new THREE.CanvasTexture(bump);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+  return { map, roughnessMap, bumpMap };
 }
 
 export function createRoad(scene) {
@@ -415,12 +447,16 @@ export function createRoad(scene) {
   const asphaltGeo = makeStripGeometry();
   const edgeLeftGeo = makeStripGeometry();
   const edgeRightGeo = makeStripGeometry();
-  const dashGeo = makeDashGeometry();
+  const centerLeftGeo = makeStripGeometry();
+  const centerRightGeo = makeStripGeometry();
+  const shoulderLeftGeo = makeStripGeometry();
+  const shoulderRightGeo = makeStripGeometry();
   const choiceGeoL = makeDashGeometry();
   const choiceGeoR = makeDashGeometry();
   const gravelGeo = makeDashGeometry();
   const islandGeo = makeDashGeometry();
   const arrowGeo = makeDashGeometry();
+  const laneArrowGeo = makeDashGeometry();
 
   const wetTex = makeWetAsphaltTextures();
   const asphalt = new THREE.Mesh(
@@ -429,6 +465,8 @@ export function createRoad(scene) {
       color: ROAD_COLORS.asphalt,
       map: wetTex.map,
       roughnessMap: wetTex.roughnessMap,
+      bumpMap: wetTex.bumpMap,
+      bumpScale: 0.018,
       roughness: 0.34,
       metalness: 0.16,
       clearcoat: 0.88,
@@ -436,16 +474,23 @@ export function createRoad(scene) {
       envMapIntensity: 1.65,
     }),
   );
+  asphalt.receiveShadow = true;
 
   const edgeMaterial = new THREE.MeshBasicMaterial({ color: ROAD_COLORS.edge, toneMapped: false });
   const edgeLeft = new THREE.Mesh(edgeLeftGeo, edgeMaterial);
   const edgeRight = new THREE.Mesh(edgeRightGeo, edgeMaterial);
   for (const edge of [edgeLeft, edgeRight]) edge.position.y = 0.014;
 
-  const dashes = new THREE.Mesh(
-    dashGeo,
-    new THREE.MeshBasicMaterial({ color: ROAD_COLORS.dash, toneMapped: false }),
-  );
+  const centerLineMat = new THREE.MeshBasicMaterial({ color: ROAD_COLORS.centerLine, toneMapped: false });
+  const centerLeft = new THREE.Mesh(centerLeftGeo, centerLineMat);
+  const centerRight = new THREE.Mesh(centerRightGeo, centerLineMat.clone());
+  for (const line of [centerLeft, centerRight]) line.position.y = 0.016;
+
+  const shoulderMat = new THREE.MeshBasicMaterial({ color: ROAD_COLORS.shoulder, toneMapped: false, transparent: true, opacity: 0.9 });
+  const shoulderLeft = new THREE.Mesh(shoulderLeftGeo, shoulderMat);
+  const shoulderRight = new THREE.Mesh(shoulderRightGeo, shoulderMat.clone());
+  for (const line of [shoulderLeft, shoulderRight]) line.position.y = 0.015;
+
   const gravelMat = new THREE.MeshStandardMaterial({ color: 0xc9ae7e, roughness: 0.96, metalness: 0.02 });
   const gravelMesh = new THREE.Mesh(gravelGeo, gravelMat);
   gravelMesh.position.y = 0.01;
@@ -469,6 +514,30 @@ export function createRoad(scene) {
   arrows.frustumCulled = false;
   scene.add(arrows);
 
+  const laneArrows = new THREE.Mesh(
+    laneArrowGeo,
+    new THREE.MeshBasicMaterial({ color: 0xf8fbff, toneMapped: false, transparent: true, opacity: 0.9 }),
+  );
+  laneArrows.position.y = 0.027;
+  laneArrows.frustumCulled = false;
+  scene.add(laneArrows);
+
+  const curbGeometry = new THREE.BoxGeometry(0.55, 0.24, SIDEWALK_STEP - 0.9);
+  curbGeometry.translate(0, 0.12, 0);
+  const curbMaterial = new THREE.MeshStandardMaterial({
+    color: ROAD_COLORS.curb,
+    roughness: 0.82,
+    metalness: 0.05,
+    emissive: 0x0a1520,
+    emissiveIntensity: 0.35,
+  });
+  const sidewalk = new THREE.InstancedMesh(curbGeometry, curbMaterial, SIDEWALK_POOL);
+  sidewalk.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  sidewalk.count = 0;
+  sidewalk.frustumCulled = false;
+  sidewalk.receiveShadow = true;
+  scene.add(sidewalk);
+
   // 3D raised split island curbs + glowing gore bollards for explicit entrance/exit geometry
   const curbSlotMax = 64;
   const curbGeo = new THREE.BoxGeometry(0.95, 0.22, 3.6);
@@ -490,7 +559,7 @@ export function createRoad(scene) {
   scene.add(bollards);
   const _dummy = new THREE.Object3D();
 
-  for (const mesh of [asphalt, edgeLeft, edgeRight, dashes]) {
+  for (const mesh of [asphalt, edgeLeft, edgeRight, centerLeft, centerRight, shoulderLeft, shoulderRight]) {
     mesh.frustumCulled = false;
     scene.add(mesh);
   }
@@ -507,18 +576,24 @@ export function createRoad(scene) {
     fillStrip(asphaltGeo, base, 0, ROAD.halfWidth * 2);
     fillStrip(edgeLeftGeo, base, -(ROAD.halfWidth - 0.55), 0.3);
     fillStrip(edgeRightGeo, base, ROAD.halfWidth - 0.55, 0.3);
+    fillStrip(centerLeftGeo, base, -0.19, 0.12);
+    fillStrip(centerRightGeo, base, 0.19, 0.12);
+    fillStrip(shoulderLeftGeo, base, -(ROAD.driveHalf + 0.45), 0.17);
+    fillStrip(shoulderRightGeo, base, ROAD.driveHalf + 0.45, 0.17);
 
     const windowEnd = base + ROAD.ahead + ROAD.behind;
-    const positions = dashGeo.attributes.position.array;
-    let count = 0;
-    let s0 = Math.ceil(base / DASH_PERIOD) * DASH_PERIOD;
-    while (count < DASH_SLOTS && s0 + DASH_LENGTH <= windowEnd) {
-      writeDash(positions, count * 12, s0, s0 + DASH_LENGTH, 0.3);
-      s0 += DASH_PERIOD;
-      count++;
+    const laneArrowPositions = laneArrowGeo.attributes.position.array;
+    let laneArrowCount = 0;
+    let arrowS = Math.ceil((base + 24) / LANE_ARROW_SPACING) * LANE_ARROW_SPACING;
+    while (laneArrowCount + 3 <= LANE_ARROW_SLOTS && arrowS < windowEnd) {
+      if (!branchInfoAt(arrowS)) {
+        writeLaneArrow(laneArrowPositions, laneArrowCount, arrowS, 2.6);
+        laneArrowCount += 3;
+      }
+      arrowS += LANE_ARROW_SPACING;
     }
-    dashGeo.setDrawRange(0, count * 6);
-    dashGeo.attributes.position.needsUpdate = true;
+    laneArrowGeo.setDrawRange(0, laneArrowCount * 6);
+    laneArrowGeo.attributes.position.needsUpdate = true;
 
     const lPos = choiceGeoL.attributes.position.array;
     const rPos = choiceGeoR.attributes.position.array;
@@ -643,6 +718,29 @@ export function createRoad(scene) {
         pushChevron(markS, b.side * (isEntry ? 5.6 : 4.8), 0.95, 2.8, skew);
       }
     }
+    let sidewalkCount = 0;
+    let walkS = Math.ceil((base + SIDEWALK_STEP * 0.5) / SIDEWALK_STEP) * SIDEWALK_STEP;
+    while (sidewalkCount + 2 <= SIDEWALK_POOL && walkS < windowEnd) {
+      if (!branchInfoAt(walkS)) {
+        const txW = roadSlope(walkS);
+        const tzW = roadTangentZ(walkS);
+        const invW = 1 / Math.hypot(txW, tzW);
+        const nxW = -tzW * invW;
+        const nzW = txW * invW;
+        for (const side of [-1, 1]) {
+          const off = side * (ROAD.halfWidth + 0.32);
+          _dummy.position.set(roadX(walkS) + nxW * off, 0, roadZ(walkS) + nzW * off);
+          _dummy.rotation.set(0, roadYaw(walkS), 0);
+          _dummy.scale.set(1, 1, 1);
+          _dummy.updateMatrix();
+          sidewalk.setMatrixAt(sidewalkCount++, _dummy.matrix);
+        }
+      }
+      walkS += SIDEWALK_STEP;
+    }
+    sidewalk.count = sidewalkCount;
+    sidewalk.instanceMatrix.needsUpdate = true;
+
     curbs.count = curbCount;
     bollards.count = bollardCount;
     curbs.instanceMatrix.needsUpdate = true;
@@ -666,9 +764,14 @@ export function createRoad(scene) {
     asphalt.material.roughness = dusk ? 0.22 : 0.34;
     asphalt.material.metalness = dusk ? 0.28 : 0.16;
     asphalt.material.clearcoat = dusk ? 0.95 : 0.88;
+    asphalt.material.envMapIntensity = dusk ? 2.15 : 1.65;
     gravelMat.color.setHex(dusk ? 0x6b5f52 : 0xc9ae7e);
     edgeMaterial.color.setHex(dusk ? ROAD_COLORS.duskEdge : ROAD_COLORS.edge);
-    dashes.material.color.setHex(dusk ? ROAD_COLORS.duskDash : ROAD_COLORS.dash);
+    centerLineMat.color.setHex(dusk ? ROAD_COLORS.duskCenterLine : ROAD_COLORS.centerLine);
+    centerRight.material.color.setHex(dusk ? ROAD_COLORS.duskCenterLine : ROAD_COLORS.centerLine);
+    shoulderLeft.material.color.setHex(dusk ? ROAD_COLORS.duskShoulder : ROAD_COLORS.shoulder);
+    shoulderRight.material.color.setHex(dusk ? ROAD_COLORS.duskShoulder : ROAD_COLORS.shoulder);
+    curbMaterial.color.setHex(dusk ? ROAD_COLORS.duskCurb : ROAD_COLORS.curb);
   }
 
   function setMap(nextMap) {

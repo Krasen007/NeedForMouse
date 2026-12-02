@@ -72,3 +72,20 @@ test('racers wrap distances through the circuit without NaN', () => {
   r.update(1 / 60, 0, 0, 0.3);
   assert.ok(r.slots.every((s) => Number.isFinite(s.s) && Number.isFinite(s.lane)));
 });
+
+test('nameplates carry live ranks that follow distance and reset', () => {
+  const r = makeRacers();
+  assert.equal(r.nameplateRanks.length, RACER_COUNT);
+  assert.deepEqual([...r.nameplateRanks].sort(), [1, 2, 3]);
+  assert.equal(r.nameplateCount, typeof document === 'undefined' ? 0 : RACER_COUNT);
+  assert.ok(r.slots.every((s) => s.plate !== null || typeof document === 'undefined'));
+
+  for (let i = 0; i < 120; i++) r.update(1 / 60, i, 0, i / 60);
+  assert.deepEqual([...r.nameplateRanks].sort(), [1, 2, 3]);
+  const leader = r.slots.reduce((a, b) => (b.distance > a.distance ? b : a));
+  assert.equal(leader.rank, 1);
+
+  r.reset();
+  assert.deepEqual([...r.nameplateRanks].sort(), [1, 2, 3]);
+  assert.ok(r.slots.every((s) => s.rank >= 1 && s.rank <= RACER_COUNT));
+});

@@ -3,6 +3,8 @@ import { CIRCUIT_LENGTH, ROAD, roadPoint, roadYaw } from './road.js';
 import { CHECKPOINT_COLORS, COLORS } from './palette.js';
 
 export const CHECKPOINT_FRACTIONS = [0.25, 0.5, 0.75];
+const BEACON_NEAR = 60;
+const BEACON_FAR = 140;
 
 function makeCheckerTexture() {
   if (typeof document === 'undefined') return null;
@@ -129,6 +131,23 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
     arch.position.set(0, 5.15, 0);
     gate.add(arch);
 
+    const ribbonMat = new THREE.MeshBasicMaterial({
+      color: CHECKPOINT_COLORS.neon,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const ribbonGeo = new THREE.PlaneGeometry(0.42, 5.4);
+    for (const side of [-1, 1]) {
+      const ribbon = new THREE.Mesh(ribbonGeo, ribbonMat);
+      ribbon.position.set(side * (ROAD.halfWidth - 0.35), 2.9, 0);
+      ribbon.rotation.y = side * 0.16;
+      gate.add(ribbon);
+    }
+
     group.add(gate);
     return {
       index,
@@ -137,12 +156,73 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
       gate,
       gateMat,
       roadLineMat,
+      ribbonMat,
       passed: false,
       flash: 0,
     };
   });
 
+  let beacon = null;
+  let beaconCtx = null;
+  let beaconTexture = null;
+  let beaconDir = 0;
+  let beaconMeters = 0;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: tex,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          toneMapped: false,
+        }),
+      );
+      sprite.scale.set(5.4, 2.7, 1);
+      sprite.visible = false;
+      group.add(sprite);
+      beacon = sprite;
+      beaconCtx = ctx;
+      beaconTexture = tex;
+    }
+  }
+
+  function drawBeacon(dir, meters) {
+    if (!beaconCtx || !beaconTexture) return;
+    const w = 256;
+    const h = 128;
+    beaconCtx.clearRect(0, 0, w, h);
+    beaconCtx.fillStyle = 'rgba(4, 20, 28, 0.8)';
+    beaconCtx.fillRect(6, 10, w - 12, h - 20);
+    beaconCtx.strokeStyle = 'rgba(0, 229, 255, 0.9)';
+    beaconCtx.lineWidth = 4;
+    beaconCtx.strokeRect(6, 10, w - 12, h - 20);
+    beaconCtx.strokeStyle = '#ffe36b';
+    beaconCtx.lineWidth = 10;
+    beaconCtx.lineJoin = 'round';
+    const tipX = 128 + dir * 26;
+    const baseX = 128 - dir * 14;
+    beaconCtx.beginPath();
+    beaconCtx.moveTo(baseX, 30);
+    beaconCtx.lineTo(tipX, 56);
+    beaconCtx.lineTo(baseX, 82);
+    beaconCtx.stroke();
+    beaconCtx.fillStyle = '#eaffff';
+    beaconCtx.font = 'bold 34px "Segoe UI", sans-serif';
+    beaconCtx.textAlign = 'center';
+    beaconCtx.textBaseline = 'middle';
+    beaconCtx.fillText(`${meters} m`, 128, 103);
+    beaconTexture.needsUpdate = true;
+  }
+
   const pt = new THREE.Vector3();
+  let clock = 0;
 
   function placeAll() {
     roadPoint(0, 0, pt);
@@ -175,6 +255,7 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
     const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const s = Number.isFinite(playerS) ? playerS : 0;
     const lapS = ((s % CIRCUIT_LENGTH) + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+    clock += safeDt;
 
     // Reset passed flags when starting a new lap
     if (lapS < 20) {
@@ -197,10 +278,51 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
         g.gateMat.color.set(color);
         g.roadLineMat.color.set(color);
       }
+      g.ribbonMat.opacity = 0.22 + 0.10 * Math.sin(clock * 2.4 + g.index * 1.7);
+    }
+
+    if (beacon) {
+      let bend = null;
+      let prevYaw = roadYaw(lapS + BEACON_NEAR - 10);
+      for (let d = BEACON_NEAR; d <= BEACON_FAR; d += 10) {
+        const yawNow = roadYaw(lapS + d);
+        let delta = yawNow - prevYaw;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        if (!bend && Math.abs(delta) > 0.12) bend = { d, dir: delta >= 0 ? 1 : -1 };
+        prevYaw = yawNow;
+      }
+      if (bend) {
+        const rounded = Math.max(5, Math.round(bend.d / 5) * 5);
+        if (rounded !== beaconMeters || bend.dir !== beaconDir) {
+          beaconMeters = rounded;
+          beaconDir = bend.dir;
+          drawBeacon(bend.dir, rounded);
+        }
+        roadPoint(lapS + bend.d, 0, pt);
+        beacon.position.set(pt.x, 3.6, pt.z);
+        beacon.visible = true;
+      } else {
+        beacon.visible = false;
+        beaconMeters = 0;
+        beaconDir = 0;
+      }
     }
   }
 
   placeAll();
 
-  return { group, gates, update, reset, setMap };
+  return {
+    group,
+    gates,
+    update,
+    reset,
+    setMap,
+    get beacon() {
+      return beacon;
+    },
+    get nextTurn() {
+      return { visible: !!beacon && beacon.visible, distance: beaconMeters, direction: beaconDir };
+    },
+  };
 }

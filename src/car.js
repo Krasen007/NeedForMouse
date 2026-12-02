@@ -412,7 +412,31 @@ function rounded(w, h, d, radius = 0.08, segments = 2) {
   return new RoundedBoxGeometry(w, h, d, segments, radius);
 }
 
-export function createCar(scene, { detail = 'player', paint: paintColor, variant = 'coupe' } = {}) {
+function makePatrolDecalTexture() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#0b0f14';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, 492, 236);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#0b0f14';
+  ctx.font = 'bold 96px "Segoe UI", sans-serif';
+  ctx.fillText('PCPD', 256, 104);
+  ctx.fillStyle = '#1a2430';
+  ctx.font = 'bold 34px "Segoe UI", sans-serif';
+  ctx.fillText('PALM CITY', 256, 182);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createCar(scene, { detail = 'player', paint: paintColor, variant = 'coupe', patrol = false } = {}) {
   const lowDetail = detail === 'traffic';
   const playerOnly = detail === 'player';
   const model = CAR_VARIANTS.includes(variant) ? variant : 'coupe';
@@ -426,7 +450,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
 
   // Glossy automotive clearcoat paint
   const paint = new THREE.MeshPhysicalMaterial({
-    color: paintColor ?? (lowDetail ? 0x7ee8c0 : CAR_PAINTS[0]),
+    color: patrol ? 0xf4f7fb : paintColor ?? (lowDetail ? 0x7ee8c0 : CAR_PAINTS[0]),
     roughness: 0.22,
     metalness: 0.24,
     clearcoat: 1.0,
@@ -496,11 +520,55 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
   const roofCenterZ = (spec.cabin.frontTop + spec.cabin.rearTop) * 0.5;
   add(
     rounded(spec.cabin.halfW * 1.92, 0.06, roofLen, 0.025, seg),
-    model === 'coupe' ? glass : paint,
+    patrol ? carbon : model === 'coupe' ? glass : paint,
     0,
     spec.cabin.roofY + spec.cabin.crown * 0.5,
     roofCenterZ,
   );
+
+  let lightbarRed = null;
+  let lightbarBlue = null;
+  let patrolGlowRed = null;
+  let patrolGlowBlue = null;
+  if (patrol) {
+    if (model === 'coupe') {
+      add(rounded(1.9, 0.06, 1.24, 0.03, 2), carbon, 0, 0.995, -1.28);
+      add(rounded(1.9, 0.06, 0.92, 0.03, 2), carbon, 0, 1.055, 1.42);
+    }
+    const decalTex = makePatrolDecalTexture();
+    if (decalTex) {
+      const decalMat = new THREE.MeshBasicMaterial({
+        map: decalTex,
+        transparent: true,
+        toneMapped: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      for (const side of [-1, 1]) {
+        const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.52), decalMat);
+        decal.position.set(side * 1.08, 0.66, 0.18);
+        decal.rotation.y = (side * Math.PI) / 2;
+        visual.add(decal);
+      }
+    }
+    lightbarRed = new THREE.MeshStandardMaterial({
+      color: 0xff1138,
+      emissive: 0xff1138,
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+      toneMapped: false,
+    });
+    lightbarBlue = new THREE.MeshStandardMaterial({
+      color: 0x1f6dff,
+      emissive: 0x1f6dff,
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+      toneMapped: false,
+    });
+    add(rounded(1.1, 0.09, 0.3, 0.04, 2), carbon, 0, spec.cabin.roofY + 0.10, roofCenterZ);
+    add(rounded(0.42, 0.10, 0.16, 0.04, 2), lightbarRed, -0.25, spec.cabin.roofY + 0.18, roofCenterZ);
+    add(rounded(0.42, 0.10, 0.16, 0.04, 2), lightbarBlue, 0.25, spec.cabin.roofY + 0.18, roofCenterZ);
+  }
 
   // 3. Aero kit: front splitter, side skirts, rear diffuser
   const noseZ = -spec.halfLen;
@@ -632,6 +700,21 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     add(new THREE.BoxGeometry(0.05, 0.18, 0.05), taillightMat, side * 0.89, 0.78, tailZ + 0.02);
   }
 
+  if (!lowDetail && model === 'coupe') {
+    const haloGeo = new THREE.TorusGeometry(0.15, 0.026, 8, 18);
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xff2244, toneMapped: false });
+    const stripeGeo = new THREE.BoxGeometry(0.025, 0.055, 2.2);
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, toneMapped: false });
+    for (const side of [-1, 1]) {
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.position.set(side * 0.70, 0.78, tailZ + 0.035);
+      visual.add(halo);
+      const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+      stripe.position.set(side * 1.075, 0.70, 0.15);
+      visual.add(stripe);
+    }
+  }
+
   const headBeams = [];
   if (!lowDetail) {
     const headGlowL = glowSprite(0xfff0bd, 1.8, 0.85);
@@ -681,6 +764,16 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
   const caliperGeo = new THREE.BoxGeometry(0.11, 0.18, 0.12);
 
   const wheels = [];
+  const wheelBlurMat = new THREE.MeshBasicMaterial({
+    color: 0xd7e6f5,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+  const wheelBlurGeo = new THREE.CircleGeometry(0.36, lowDetail ? 12 : 22);
   function addWheel(x, z, steerable) {
     // Note: steering tests check pivot.children.length === 1 on root's Group children.
     const pivot = new THREE.Group();
@@ -699,6 +792,12 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     spin.add(lip);
     spin.add(new THREE.Mesh(hubGeo, accent));
 
+    const blur = new THREE.Mesh(wheelBlurGeo, wheelBlurMat);
+    blur.rotation.y = Math.PI / 2;
+    blur.position.x = sideSign * (CAR.tireWidth * 0.43);
+    blur.visible = false;
+    spin.add(blur);
+
     if (!lowDetail) {
       for (let s = 0; s < 5; s++) {
         const sp = new THREE.Mesh(spokeGeo, rimLipMat);
@@ -712,7 +811,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     }
 
     root.add(pivot);
-    wheels.push({ pivot, spin, steerable });
+    wheels.push({ pivot, spin, steerable, blur });
   }
 
   const halfTrack = CAR.track / 2;
@@ -803,6 +902,50 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
   underglow.position.y = 0.04;
   root.add(shadow, underglow);
 
+  if (patrol) {
+    const glowGeo = new THREE.PlaneGeometry(2.8, 4.9);
+    const glowMatRed = new THREE.MeshBasicMaterial({
+      map: glowTexture(),
+      color: 0xff1138,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    patrolGlowRed = new THREE.Mesh(glowGeo, glowMatRed);
+    patrolGlowRed.rotation.x = -Math.PI / 2;
+    patrolGlowRed.position.set(-0.48, 0.06, 0.1);
+    patrolGlowRed.visible = false;
+    patrolGlowBlue = new THREE.Mesh(glowGeo, glowMatRed.clone());
+    patrolGlowBlue.material.color.setHex(0x1f6dff);
+    patrolGlowBlue.rotation.x = -Math.PI / 2;
+    patrolGlowBlue.position.set(0.48, 0.06, 0.1);
+    patrolGlowBlue.visible = false;
+    root.add(patrolGlowRed, patrolGlowBlue);
+  }
+
+  const tailStreaks = [];
+  const tailStreakGeo = new THREE.PlaneGeometry(0.9, 5.4);
+  for (const side of [-1, 1]) {
+    const streak = new THREE.Mesh(
+      tailStreakGeo,
+      new THREE.MeshBasicMaterial({
+        map: glowTexture(),
+        color: 0xff1e42,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    streak.rotation.x = -Math.PI / 2;
+    streak.position.set(side * 0.72, 0.045, tailZ + 2.7);
+    root.add(streak);
+    tailStreaks.push(streak);
+  }
+
   // Bounded under-car sparkle pool
   const sparklePool = [];
   if (playerOnly) {
@@ -832,8 +975,25 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     const dusk = mode === 'dusk';
     for (const b of headBeams) b.visible = dusk;
     for (const d of rainDrops) d.mesh.visible = dusk;
+    for (const streak of tailStreaks) streak.material.opacity = dusk ? 0.42 : 0;
     paint.roughness = dusk ? 0.14 : 0.22;
     paint.metalness = dusk ? 0.36 : 0.24;
+  }
+
+  if (!lowDetail) {
+    root.traverse((part) => {
+      if (part.isMesh && part.material && !part.material.transparent) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+      }
+    });
+  }
+
+  let sunGlint = null;
+  if (playerOnly) {
+    sunGlint = glowSprite(0xfff3c4, 3.2, 0);
+    sunGlint.position.set(0.42, 1.12, 0.2);
+    visual.add(sunGlint);
   }
 
   let spinAngle = 0;
@@ -858,6 +1018,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     const safeZ = Number.isFinite(z) ? z : 0;
     const safeYaw = Number.isFinite(yaw) ? yaw : 0;
     const safeTime = Number.isFinite(time) ? time : 0;
+    const safeSpeed = Number.isFinite(speed) ? speed : 0;
     const rdt = Number.isFinite(renderDt) ? renderDt : (Number.isFinite(dt) ? dt : 0);
 
     root.position.set(safeX, 0, safeZ);
@@ -875,14 +1036,16 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     if (simDist !== null) {
       spinAngle = -simDist / CAR.tireRadius;
     } else {
-      const safeSpeed = Number.isFinite(speed) ? speed : 0;
       spinAngle -= (safeSpeed / CAR.tireRadius) * rdt;
     }
     if (!Number.isFinite(spinAngle)) spinAngle = 0;
 
+    const blurAmount = clamp((safeSpeed - 22) / 18, 0, 1) * 0.34;
+    wheelBlurMat.opacity = blurAmount;
     for (const wheel of wheels) {
       wheel.spin.rotation.x = spinAngle;
       if (wheel.steerable) wheel.pivot.rotation.y = wheelAngle;
+      wheel.blur.visible = blurAmount > 0.001;
     }
 
     const lat = Number.isFinite(lateralVelocity) ? lateralVelocity : 0;
@@ -902,6 +1065,25 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     }
 
     underglow.material.opacity = clamp(0.24 + inten * 0.14, 0, 0.45);
+
+    if (lightbarRed && lightbarBlue) {
+      const pulse = 0.5 + 0.5 * Math.sin(safeTime * 7.5);
+      lightbarRed.emissiveIntensity = 0.9 + 2.8 * pulse;
+      lightbarBlue.emissiveIntensity = 0.9 + 2.8 * (1 - pulse);
+      if (patrolGlowRed && patrolGlowBlue) {
+        const glowBase = mode === 'dusk' ? 0.28 : 0;
+        patrolGlowRed.material.opacity = glowBase * (0.35 + 0.65 * pulse);
+        patrolGlowBlue.material.opacity = glowBase * (0.35 + 0.65 * (1 - pulse));
+        patrolGlowRed.visible = patrolGlowRed.material.opacity > 0.001;
+        patrolGlowBlue.visible = patrolGlowBlue.material.opacity > 0.001;
+      }
+    }
+
+    if (sunGlint) {
+      const glint = mode === 'day' ? clamp(0.10 + 0.12 * (0.5 + 0.5 * Math.sin(safeTime * 0.9 + safeSteer * 3)), 0, 0.32) : 0;
+      sunGlint.material.opacity = glint;
+      sunGlint.visible = glint > 0.001;
+    }
 
     if (mode === 'dusk' && rainDrops.length > 0) {
       for (let i = 0; i < rainDrops.length; i++) {
@@ -927,6 +1109,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
     paint,
     detail,
     variant: model,
+    patrol,
     sparklePoolSize: sparklePool.length,
   };
 }

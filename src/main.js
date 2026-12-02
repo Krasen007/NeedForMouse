@@ -19,7 +19,8 @@ import {
 } from './countdown.js';
 import { createCameraRig, updateCameraRig, applyCamera, FOV, CAM_BACK, CAM_HEIGHT, LOOK_AHEAD } from './camera.js';
 import { createInput } from './input.js';
-import { createSparkleTrail, createConfetti, createSpeedLines, createRain } from './fx.js';
+import { createSparkleTrail, createConfetti, createSpeedLines, createRain, createTireSpray } from './fx.js';
+import { glowTexture } from './glow.js';
 import {
   FIXED_DT, MAX_DT, MAX_SUBSTEPS, SPEED_BASE,
   createSimState, stepSim, createStepper, clampDt, snapshot, lerpPose, clamp, resolveCarBump, resolveCarPairBump,
@@ -70,27 +71,92 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth || 1, window.innerHeight || 1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, aspect(), 0.1, 1600);
+scene.add(camera);
 
-// Procedural coastal sky + sun + city reflection map for clearcoat paint & wet asphalt
-function buildCoastalEnvMap() {
+const flareGroup = new THREE.Group();
+camera.add(flareGroup);
+const flareSprites = [];
+for (const def of [
+  { size: 0.34, color: 0xfff3c4, opacity: 0.32, t: 1 },
+  { size: 0.16, color: 0x9fe8ff, opacity: 0.24, t: 0.62 },
+  { size: 0.24, color: 0xffb36b, opacity: 0.18, t: 0.12 },
+  { size: 0.10, color: 0xffffff, opacity: 0.30, t: -0.55 },
+]) {
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTexture(),
+      color: def.color,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  sprite.scale.setScalar(def.size);
+  sprite.renderOrder = 950;
+  flareGroup.add(sprite);
+  flareSprites.push({ sprite, def });
+}
+flareGroup.visible = false;
+const sunNdc = new THREE.Vector3();
+
+function updateSunFlare() {
+  const visible = mode === 'day' && state.started && !state.waitingNextMap;
+  flareGroup.visible = visible;
+  if (!visible) return;
+  const sunPos = world.sunPosition;
+  if (!sunPos) return;
+  sunNdc.copy(sunPos).project(camera);
+  const behind = sunNdc.z > 1;
+  const edge = Math.max(Math.abs(sunNdc.x), Math.abs(sunNdc.y));
+  const strength = behind ? 0 : clamp(1 - Math.max(0, edge - 0.85) / 0.5, 0, 1);
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  const aspectNow = aspect();
+  for (const item of flareSprites) {
+    const t = item.def.t;
+    item.sprite.position.set(sunNdc.x * t * tanHalf * aspectNow, sunNdc.y * t * tanHalf, -1);
+    item.sprite.material.opacity = item.def.opacity * strength;
+  }
+}
+
+// Procedural coastal sky + sun + city reflection map for clearcoat paint & wet asphalt.
+// Day: bright turquoise/golden coast. Dusk: deep teal-navy with neon cyan/magenta/amber
+// city horizon bands so wet paint and asphalt mirror the Palm City glow.
+function buildCoastalEnvMap(mode = 'day') {
   try {
+    const dusk = mode === 'dusk';
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
-    const domeGeo = new THREE.SphereGeometry(40, 24, 16);
+    const domeGeo = new THREE.SphereGeometry(40, 28, 18);
     const pos = domeGeo.attributes.position;
     const cols = new Float32Array(pos.count * 3);
-    const cTop = new THREE.Color('#1a88e5');
-    const cMid = new THREE.Color('#8be0fc');
-    const cHor = new THREE.Color('#fff2cc');
-    const cGnd = new THREE.Color('#2d3e48');
+    const cTop = new THREE.Color(dusk ? '#050a14' : '#1a88e5');
+    const cMid = new THREE.Color(dusk ? '#0a1d28' : '#8be0fc');
+    const cHor = new THREE.Color(dusk ? '#143642' : '#fff2cc');
+    const cGnd = new THREE.Color(dusk ? '#070d1a' : '#2d3e48');
+    const neonCyan = new THREE.Color('#00e5ff');
+    const neonMagenta = new THREE.Color('#ff2f7e');
+    const neonAmber = new THREE.Color('#ffb36b');
     const cTmp = new THREE.Color();
+    const cBand = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) / 40;
       if (y >= 0) {
         cTmp.copy(cHor).lerp(cMid, Math.min(1, y * 2.5)).lerp(cTop, Math.max(0, (y - 0.2) * 1.25));
+        if (dusk) {
+          const angle = Math.atan2(pos.getZ(i), pos.getX(i));
+          const band = Math.max(0, 1 - Math.abs(y - 0.045) * 11);
+          const mix = 0.5 + 0.5 * Math.sin(angle * 2 + 0.6);
+          cBand.copy(neonCyan).lerp(neonMagenta, mix).lerp(neonAmber, Math.max(0, Math.sin(angle * 3 + 1.1)) * 0.5);
+          cTmp.lerp(cBand, band * 0.6);
+        }
       } else {
         cTmp.copy(cHor).lerp(cGnd, Math.min(1, -y * 3));
       }
@@ -100,12 +166,28 @@ function buildCoastalEnvMap() {
     }
     domeGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     envScene.add(new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-    const sunOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(3.2, 12, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff8e0 }),
+
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.2;
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2 + (i % 3) * 1.1, 1.1 + (i % 4) * 0.65, 0.4),
+        new THREE.MeshBasicMaterial({
+          color: dusk
+            ? [0x00e5ff, 0xff2f7e, 0xffb36b, 0xb07bff][i % 4]
+            : [0x9fe8ff, 0xfff2cc, 0xffffff][i % 3],
+        }),
+      );
+      bar.position.set(Math.cos(a) * 29, 0.8 + (i % 3) * 0.7, Math.sin(a) * 29);
+      bar.lookAt(0, bar.position.y, 0);
+      envScene.add(bar);
+    }
+
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(dusk ? 2.4 : 3.2, 12, 8),
+      new THREE.MeshBasicMaterial({ color: dusk ? 0xd8e4ff : 0xfff8e0 }),
     );
-    sunOrb.position.set(14, 10, -28);
-    envScene.add(sunOrb);
+    orb.position.set(14, dusk ? 13 : 10, -28);
+    envScene.add(orb);
     const rt = pmrem.fromScene(envScene, 0.04);
     pmrem.dispose();
     return rt.texture;
@@ -114,8 +196,17 @@ function buildCoastalEnvMap() {
     return null;
   }
 }
-const envTex = buildCoastalEnvMap();
-if (envTex) scene.environment = envTex;
+const envMaps = {
+  day: buildCoastalEnvMap('day'),
+  dusk: buildCoastalEnvMap('dusk'),
+};
+if (envMaps.day) scene.environment = envMaps.day;
+
+const MODE_EXPOSURE = { day: 1.18, dusk: 1.04 };
+const MODE_BLOOM = {
+  day: { strength: 0.22, radius: 0.32, threshold: 0.92 },
+  dusk: { strength: 0.42, radius: 0.44, threshold: 0.66 },
+};
 
 let composer = null;
 let bloomPass = null;
@@ -251,6 +342,7 @@ const sparkleTrail = createSparkleTrail(scene, { count: 28 });
 const confetti = createConfetti(scene, { count: 160 });
 const speedLines = createSpeedLines(scene, { count: 48 });
 const rain = createRain(scene, { count: 240 });
+const tireSpray = createTireSpray(scene, { count: 40 });
 
 let mode = 'day';
 let initialModeOffset = 0;
@@ -268,6 +360,15 @@ function applyMode(next) {
   road.setMode?.(mode);
   car.setMode?.(mode);
   rain.setEnabled(mode === 'dusk');
+  const env = envMaps[mode];
+  if (env) scene.environment = env;
+  renderer.toneMappingExposure = MODE_EXPOSURE[mode] ?? MODE_EXPOSURE.day;
+  if (bloomPass) {
+    const bloom = MODE_BLOOM[mode] ?? MODE_BLOOM.day;
+    bloomPass.strength = bloom.strength;
+    bloomPass.radius = bloom.radius;
+    bloomPass.threshold = bloom.threshold;
+  }
   document.body.classList.toggle('dusk', mode === 'dusk');
   modeSunBtn.classList.toggle('active', mode === 'day');
   modeMoonBtn.classList.toggle('active', mode === 'dusk');
@@ -1125,6 +1226,13 @@ function tick(now) {
 
   speedLines.update(renderDt, presented.speed, camera);
   rain.update(renderDt, camera);
+  tireSpray.update(renderDt, {
+    active: mode === 'dusk' && state.started && !state.waitingNextMap && presented.speed > 22,
+    x: carPoint.x,
+    z: carPoint.z,
+    yaw: roadYaw(presented.s) + presented.steer * 0.65 + curveDrift * 0.5,
+    speed: presented.speed,
+  });
   audio.update(presented.speed);
   confetti.update(renderDt);
 
@@ -1187,9 +1295,12 @@ function tick(now) {
       targetLaps: TARGET_LAPS,
       racers: racers.getStandings(),
       shortcutActive: isOnShortcut(presented.s, presented.offset),
+      combo,
+      turboActive: state.turbo,
     });
   }
 
+  updateSunFlare();
   if (composer) {
     composer.render();
   } else {

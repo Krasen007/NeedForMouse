@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { CIRCUIT_LENGTH, roadPoint, roadYaw, ROAD } from './road.js';
 import { createCar } from './car.js';
 import { clamp } from './sim.js';
+import { formatOrdinal } from './hud.js';
 
 export const RACER_GRID = [
   { name: 'Claire', variant: 'hatch', paint: 0xff9a4d, s: 7, lane: -2.7, speed: 29.2, phase: 0.4 },
@@ -15,6 +16,49 @@ export const RACER_GRID = [
 ];
 
 export const RACER_COUNT = RACER_GRID.length;
+
+function makeNameplate(slot) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  sprite.scale.set(2.5, 0.62, 1);
+  sprite.position.set(0, 2.55, 0);
+  slot.car.group.add(sprite);
+  return { canvas, ctx, texture, sprite, rank: 0 };
+}
+
+function drawNameplate(slot, rank) {
+  const plate = slot.plate;
+  if (!plate) return;
+  const { canvas, ctx, texture } = plate;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(6, 18, 26, 0.78)';
+  ctx.fillRect(4, 8, w - 8, h - 16);
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.88)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 8, w - 8, h - 16);
+  ctx.fillStyle = '#eaffff';
+  ctx.font = 'bold 30px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${formatOrdinal(rank)} ${RACER_GRID[slot.index].name}`, w / 2, h / 2 + 1);
+  texture.needsUpdate = true;
+}
 
 function signedCircuitDistance(a, b) {
   const half = CIRCUIT_LENGTH / 2;
@@ -28,25 +72,31 @@ export function createRacers(scene) {
   scene.add(group);
 
   const point = new THREE.Vector3();
-  const slots = RACER_GRID.map((spec, index) => ({
-    car: createCar(group, { detail: 'racer', paint: spec.paint, variant: spec.variant }),
-    index,
-    variant: spec.variant,
-    baseLane: spec.lane,
-    lane: spec.lane,
-    targetLane: spec.lane,
-    phase: spec.phase,
-    targetSpeed: spec.speed,
-    speed: 0,
-    s: spec.s,
-    prevS: spec.s,
-    prevLane: spec.lane,
-    prevSteer: 0,
-    prevDistance: spec.s,
-    steer: 0,
-    age: 0,
-    distance: 0,
-  }));
+  const slots = RACER_GRID.map((spec, index) => {
+    const slot = {
+      car: createCar(group, { detail: 'racer', paint: spec.paint, variant: spec.variant }),
+      index,
+      variant: spec.variant,
+      baseLane: spec.lane,
+      lane: spec.lane,
+      targetLane: spec.lane,
+      phase: spec.phase,
+      targetSpeed: spec.speed,
+      speed: 0,
+      s: spec.s,
+      prevS: spec.s,
+      prevLane: spec.lane,
+      prevSteer: 0,
+      prevDistance: spec.s,
+      steer: 0,
+      age: 0,
+      distance: 0,
+      plate: null,
+      rank: 0,
+    };
+    slot.plate = makeNameplate(slot);
+    return slot;
+  });
 
   function place(slot, time, sVal = slot.s, laneVal = slot.lane, steerVal = slot.steer, distVal = slot.distance) {
     roadPoint(sVal, laneVal, point);
@@ -63,6 +113,18 @@ export function createRacers(scene) {
     });
   }
 
+  function updateNameplates() {
+    const order = slots.slice().sort((a, b) => b.distance - a.distance);
+    for (let i = 0; i < order.length; i++) {
+      const slot = order[i];
+      slot.rank = i + 1;
+      if (slot.plate && slot.plate.rank !== slot.rank) {
+        slot.plate.rank = slot.rank;
+        drawNameplate(slot, slot.rank);
+      }
+    }
+  }
+
   function reset() {
     for (const slot of slots) {
       const spec = RACER_GRID[slot.index];
@@ -77,8 +139,11 @@ export function createRacers(scene) {
       slot.age = 0;
       slot.distance = spec.s;
       slot.prevDistance = spec.s;
+      slot.rank = 0;
+      if (slot.plate) slot.plate.rank = 0;
       place(slot, 0);
     }
+    updateNameplates();
   }
 
   function update(dt, playerS = 0, playerOffset = 0, time = 0) {
@@ -122,6 +187,7 @@ export function createRacers(scene) {
       slot.targetLane = targetLane;
       place(slot, safeTime);
     }
+    updateNameplates();
   }
 
   function present(alpha = 1, time = 0) {
@@ -161,6 +227,12 @@ export function createRacers(scene) {
     getStandings,
     get poolSize() {
       return slots.length;
+    },
+    get nameplateCount() {
+      return slots.filter((s) => s.plate && s.plate.sprite).length;
+    },
+    get nameplateRanks() {
+      return slots.map((s) => s.rank);
     },
   };
 }

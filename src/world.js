@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { ROAD, CIRCUIT_LENGTH, roadPoint, roadYaw } from './road.js';
-import { glowSprite } from './glow.js';
+import { ROAD, CIRCUIT_LENGTH, roadPoint, roadYaw, branchInfoAt } from './road.js';
+import { glowSprite, glowTexture } from './glow.js';
+import { NEON_COLORS, SKY_COLORS } from './palette.js';
 import { hash } from './rand.js';
 
 export const CHUNK = 26;
@@ -11,9 +12,16 @@ const BALLOON_COUNT = 6;
 const CLOUD_COUNT = 7;
 const PROP_POOL = 20;
 const HELPER_COUNT = 4;
+const FAIRY_POOL = TREE_POOL * 5;
+const CORNICE_POOL = 64;
+const FENCE_POOL = 240;
+const UTILITY_POOL = 16;
+const BEAM_POOL = 56;
+const BEAM_POST_POOL = 20;
+const MARQUEE_POOL = 6;
 
-const FOG_DAY = 0xdaf0fa;
-const FOG_DUSK = 0x221b3d;
+const FOG_DAY = SKY_COLORS.fogDay;
+const FOG_DUSK = SKY_COLORS.fogDusk;
 
 const HOUSE_COLORS = [
   0xf2a7b0, 0x72c8df, 0xf2dec0, 0x8be0c4, 0xf5c088, 0xc9b2f0, 0xe8b59a,
@@ -74,6 +82,30 @@ function makeBarrierTexture() {
   return tex;
 }
 
+function makeMarqueeTexture(label, color) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#050a12';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(7, 7, 498, 114);
+  ctx.font = 'bold 52px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = color;
+  ctx.fillText(label, 256, 66);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makePalmCrownGeometry(angleOffset = 0, droop = 0.35) {
   const fronds = 5;
   const positions = [];
@@ -123,10 +155,10 @@ function makeSky(mode = 'day') {
   const colors = new Float32Array(position.count * 3);
 
   const day = mode === 'day';
-  const top = new THREE.Color(day ? '#167cd6' : '#09071a');
-  const mid = new THREE.Color(day ? '#74d3f7' : '#241046');
-  const horizon = new THREE.Color(day ? '#fff0cb' : '#b8297c');
-  const below = new THREE.Color(day ? '#3f8a88' : '#141a2e');
+  const top = new THREE.Color(day ? SKY_COLORS.dayTop : SKY_COLORS.duskTop);
+  const mid = new THREE.Color(day ? SKY_COLORS.dayMid : SKY_COLORS.duskMid);
+  const horizon = new THREE.Color(day ? SKY_COLORS.dayHorizon : SKY_COLORS.duskHorizon);
+  const below = new THREE.Color(day ? SKY_COLORS.dayBelow : SKY_COLORS.duskBelow);
   const color = new THREE.Color();
 
   for (let i = 0; i < position.count; i++) {
@@ -325,7 +357,106 @@ function makeScenery(scene, getSeed = () => 1) {
   const props = instanced(propGeo, propMat, PROP_POOL);
   const barriers = instanced(barrierGeo, barrierMat, BARRIER_POOL);
 
-  scene.add(trunks, pinesA, pinesB, houses, roofs, towers, posts, bulbs, props, barriers, debris);
+  const broadleafGeo = new THREE.SphereGeometry(2.5, 8, 6);
+  broadleafGeo.translate(0, 6.1, 0);
+  const broadleafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true });
+  const broadleaf = instanced(broadleafGeo, broadleafMat, TREE_POOL);
+  const treeKinds = new Uint8Array(TREE_POOL);
+  const hiddenMatrix = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
+
+  const fairyGeo = new THREE.SphereGeometry(0.11, 6, 5);
+  const fairyMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const fairyLights = instanced(fairyGeo, fairyMat, FAIRY_POOL);
+
+  const corniceGeo = new THREE.BoxGeometry(1, 0.14, 1);
+  const corniceMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const cornices = instanced(corniceGeo, corniceMat, CORNICE_POOL);
+
+  const fencePostGeo = new THREE.BoxGeometry(0.14, 1.1, 0.14);
+  fencePostGeo.translate(0, 0.55, 0);
+  const fenceRailGeo = new THREE.BoxGeometry(0.08, 0.1, 4.4);
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.7, metalness: 0.05 });
+  const fencePosts = instanced(fencePostGeo, fenceMat, FENCE_POOL);
+  const fenceRails = instanced(fenceRailGeo, fenceMat, FENCE_POOL);
+
+  const utilityGeo = new THREE.CylinderGeometry(0.12, 0.18, 7.5, 6);
+  utilityGeo.translate(0, 3.75, 0);
+  const utilityMat = new THREE.MeshStandardMaterial({ color: 0x5a4634, roughness: 0.9, flatShading: true });
+  const utilityPoles = instanced(utilityGeo, utilityMat, UTILITY_POOL);
+  const wireGeo = new THREE.CylinderGeometry(0.025, 0.025, 1, 4);
+  wireGeo.rotateX(Math.PI / 2);
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0x1a1f28 });
+  const wires = instanced(wireGeo, wireMat, UTILITY_POOL);
+
+  const beamGeo = new THREE.BoxGeometry(1.3, 0.5, 12.4);
+  const beamMat = new THREE.MeshStandardMaterial({
+    color: 0x2d3a48,
+    roughness: 0.55,
+    metalness: 0.4,
+    emissive: 0x003b4d,
+    emissiveIntensity: 0.5,
+  });
+  const monorailBeams = instanced(beamGeo, beamMat, BEAM_POOL);
+  const monorailPostGeo = new THREE.CylinderGeometry(0.35, 0.5, 10.6, 8);
+  monorailPostGeo.translate(0, 5.3, 0);
+  const monorailPostMat = new THREE.MeshStandardMaterial({ color: 0x36434f, roughness: 0.7, metalness: 0.25 });
+  const monorailPosts = instanced(monorailPostGeo, monorailPostMat, BEAM_POST_POOL);
+
+  const trainMat = new THREE.MeshStandardMaterial({
+    color: 0x0d2630,
+    roughness: 0.35,
+    metalness: 0.55,
+    emissive: 0x00a8c8,
+    emissiveIntensity: 1.2,
+  });
+  const trainWindowMat = new THREE.MeshBasicMaterial({ color: 0x9ff8ff, toneMapped: false });
+  const trainCars = [];
+  for (let t = 0; t < 2; t++) {
+    for (let k = 0; k < 3; k++) {
+      const car = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 6.4), trainMat);
+      const windows = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.5, 4.8), trainWindowMat);
+      windows.position.y = 0.15;
+      car.add(windows);
+      const headGlow = glowSprite(0x7ef3ff, 5.5, 0.8);
+      headGlow.position.set(0, 0.3, -3.4);
+      car.add(headGlow);
+      car.visible = false;
+      scene.add(car);
+      trainCars.push({ mesh: car, train: t, index: k });
+    }
+  }
+
+  const marquees = [];
+  const marqueeLabels = ['PALM CITY', 'EDEN SHORES', 'MIAMI'];
+  for (let i = 0; i < MARQUEE_POOL; i++) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: makeMarqueeTexture(marqueeLabels[i % marqueeLabels.length], i % 2 === 0 ? NEON_COLORS.cyan : NEON_COLORS.magenta),
+        transparent: true,
+        toneMapped: false,
+        depthWrite: false,
+      }),
+    );
+    sprite.scale.set(15, 3.6, 1);
+    sprite.visible = false;
+    scene.add(sprite);
+    marquees.push(sprite);
+  }
+
+  scene.add(
+    trunks, pinesA, pinesB, broadleaf, houses, roofs, towers, posts, bulbs, props, barriers, debris,
+    fairyLights, cornices, fencePosts, fenceRails, utilityPoles, wires, monorailBeams, monorailPosts,
+  );
+
+  for (const mesh of [trunks, pinesA, pinesB, broadleaf, houses, roofs, towers, fencePosts, fenceRails, utilityPoles, monorailBeams, monorailPosts]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  }
+
+  const signPoint = new THREE.Vector3();
+  const trainPoint = new THREE.Vector3();
+  const wireStart = new THREE.Vector3();
+  const wireEnd = new THREE.Vector3();
 
   const lampGlows = [];
   for (let i = 0; i < LAMP_POOL; i++) {
@@ -335,27 +466,81 @@ function makeScenery(scene, getSeed = () => 1) {
     lampGlows.push(glow);
   }
 
+  const lampPuddles = [];
+  const puddleGeo = new THREE.PlaneGeometry(4.6, 9.5);
+  for (let i = 0; i < LAMP_POOL; i++) {
+    const puddle = new THREE.Mesh(
+      puddleGeo,
+      new THREE.MeshBasicMaterial({
+        map: glowTexture(),
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.visible = false;
+    scene.add(puddle);
+    lampPuddles.push(puddle);
+  }
+
   let lastChunk = NaN;
+  let fairyCursor = 0;
+  let corniceCursor = 0;
 
   function placeTree(px, pz, rotation, scale, squash) {
     const i = trunks.count;
+    const broad = hash(px * 0.43 + pz * 0.29 + rotation * 0.7) > 0.52;
+    treeKinds[i] = broad ? 1 : 0;
     dummy.position.set(px, 0, pz);
     dummy.rotation.set((hash(px * 0.13) - 0.5) * 0.14, rotation, (hash(pz * 0.17) - 0.5) * 0.14);
     dummy.scale.set(scale, scale * squash, scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
-    pinesA.setMatrixAt(i, dummy.matrix);
-    pinesB.setMatrixAt(i, dummy.matrix);
 
     color.setHSL(0.08 + hash(px * 0.37) * 0.03, 0.34, 0.34 + hash(pz * 0.21) * 0.08);
     trunks.setColorAt(i, color);
-    color.setHSL(0.28 + hash(pz * 0.31) * 0.06, 0.58 + hash(px * 0.13) * 0.12, 0.36 + hash(px + pz) * 0.10);
-    pinesA.setColorAt(i, color);
-    pinesB.setColorAt(i, color);
+
+    if (broad) {
+      pinesA.setMatrixAt(i, hiddenMatrix);
+      pinesB.setMatrixAt(i, hiddenMatrix);
+      broadleaf.setMatrixAt(i, dummy.matrix);
+      color.setHSL(0.29 + hash(px * 0.19) * 0.05, 0.52, 0.28 + hash(pz * 0.23) * 0.09);
+      broadleaf.setColorAt(i, color);
+    } else {
+      pinesA.setMatrixAt(i, dummy.matrix);
+      pinesB.setMatrixAt(i, dummy.matrix);
+      broadleaf.setMatrixAt(i, hiddenMatrix);
+      color.setHSL(0.28 + hash(pz * 0.31) * 0.06, 0.58 + hash(px * 0.13) * 0.12, 0.36 + hash(px + pz) * 0.10);
+      pinesA.setColorAt(i, color);
+      pinesB.setColorAt(i, color);
+    }
+
+    for (let j = 0; j < 5 && fairyCursor < FAIRY_POOL; j++) {
+      const a = hash(px * 0.23 + pz * 0.17 + j * 1.7) * Math.PI * 2;
+      const radius = (0.28 + hash(px * 0.11 + pz * 0.07 + j) * 0.12) * scale;
+      dummy.position.set(
+        px + Math.cos(a) * radius,
+        (3.9 + hash(px * 0.51 + pz * 0.31 + j) * 2.3) * scale * squash,
+        pz + Math.sin(a) * radius,
+      );
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(0.75 + hash(px * 0.61 + pz * 0.41 + j) * 0.5);
+      dummy.updateMatrix();
+      fairyLights.setMatrixAt(fairyCursor, dummy.matrix);
+      color.setHex(j % 2 === 0 ? 0xffd166 : 0x00e5ff);
+      fairyLights.setColorAt(fairyCursor, color);
+      fairyCursor++;
+    }
 
     trunks.count = i + 1;
     pinesA.count = i + 1;
     pinesB.count = i + 1;
+    broadleaf.count = i + 1;
+    fairyLights.count = fairyCursor;
   }
 
   function placeHouse(px, pz, rotation, width, depth, height) {
@@ -376,6 +561,17 @@ function makeScenery(scene, getSeed = () => 1) {
     color.set(HOUSE_COLORS[Math.floor(hash(pz * 0.9) * HOUSE_COLORS.length)]);
     houses.setColorAt(i, color);
 
+    if (corniceCursor < CORNICE_POOL) {
+      dummy.position.set(px, height + 0.42, pz);
+      dummy.rotation.set(0, rotation, 0);
+      dummy.scale.set(width * 1.08, 1, depth * 1.08);
+      dummy.updateMatrix();
+      cornices.setMatrixAt(corniceCursor, dummy.matrix);
+      color.setHex(hash(px * 0.37 + pz * 0.61) > 0.5 ? 0x00e5ff : 0xff2f7e);
+      cornices.setColorAt(corniceCursor, color);
+      corniceCursor++;
+    }
+
     houses.count = i + 1;
     roofs.count = i + 1;
   }
@@ -391,6 +587,17 @@ function makeScenery(scene, getSeed = () => 1) {
     color.set(TOWER_COLORS[Math.floor(hash(px * 0.37 + pz * 0.19) * TOWER_COLORS.length)]);
     towers.setColorAt(i, color);
     towers.count = i + 1;
+
+    for (let t = 0; t < 2 && corniceCursor < CORNICE_POOL; t++) {
+      dummy.position.set(px, height - (t === 0 ? 0.7 : height * 0.28), pz);
+      dummy.rotation.set(0, rotation, 0);
+      dummy.scale.set(width * 1.05, 1, depth * 1.05);
+      dummy.updateMatrix();
+      cornices.setMatrixAt(corniceCursor, dummy.matrix);
+      color.setHex(t === 0 ? 0x00e5ff : 0xff2f7e);
+      cornices.setColorAt(corniceCursor, color);
+      corniceCursor++;
+    }
   }
 
   function placeLamp(px, pz, index, hue) {
@@ -411,6 +618,11 @@ function makeScenery(scene, getSeed = () => 1) {
     glow.visible = true;
     glow.position.set(px, 5.35, pz);
     glow.material.color.set(hue);
+
+    const puddle = lampPuddles[index];
+    puddle.visible = mode === 'dusk';
+    puddle.position.set(px, 0.045, pz);
+    puddle.material.color.set(hue);
 
     posts.count = i + 1;
     bulbs.count = i + 1;
@@ -495,20 +707,56 @@ function makeScenery(scene, getSeed = () => 1) {
     if (active > 0) debris.instanceMatrix.needsUpdate = true;
   }
 
+  function updateCityMotion(s, t) {
+    const spacing = 130;
+    const first = Math.floor((s + 40) / spacing);
+    for (let i = 0; i < marquees.length; i++) {
+      const idx = first + i;
+      const signS = idx * spacing;
+      const side = idx % 2 === 0 ? -1 : 1;
+      const lat = side * (27 + hash(idx * 1.7) * 12);
+      roadPoint(signS, lat, signPoint);
+      const sprite = marquees[i];
+      sprite.position.set(signPoint.x, 15 + hash(idx * 2.3) * 12, signPoint.z);
+      sprite.visible = mode === 'dusk';
+    }
+
+    const trainTravel = (t * 24) % CIRCUIT_LENGTH;
+    for (const tc of trainCars) {
+      const carS = trainTravel + tc.train * (CIRCUIT_LENGTH * 0.5) + tc.index * 6.6;
+      const rel = ((carS - s) % CIRCUIT_LENGTH + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+      const visible = mode === 'dusk' && (rel < 380 || rel > CIRCUIT_LENGTH - 80);
+      tc.mesh.visible = visible;
+      if (visible) {
+        roadPoint(carS, 24, trainPoint);
+        tc.mesh.position.set(trainPoint.x, 12.15, trainPoint.z);
+        tc.mesh.rotation.y = roadYaw(carS);
+      }
+    }
+  }
+
   function update(s, time = 0) {
     updateDebris();
+    const t = Number.isFinite(time) ? time : 0;
+    updateCityMotion(Number.isFinite(s) ? s : 0, t);
     const chunk = Math.floor((Number.isFinite(s) ? s : 0) / CHUNK);
     if (chunk === lastChunk) {
       wobble = Math.max(0, wobble - 0.02);
-      const t = Number.isFinite(time) ? time : 0;
       for (let i = 0; i < trunks.count; i++) {
         trunks.getMatrixAt(i, dummy.matrix);
         dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
         dummy.rotation.z = Math.sin(t * 1.2 + i) * 0.02 + (wobble * 0.05);
         dummy.updateMatrix();
         trunks.setMatrixAt(i, dummy.matrix);
-        pinesA.setMatrixAt(i, dummy.matrix);
-        pinesB.setMatrixAt(i, dummy.matrix);
+        if (treeKinds[i]) {
+          pinesA.setMatrixAt(i, hiddenMatrix);
+          pinesB.setMatrixAt(i, hiddenMatrix);
+          broadleaf.setMatrixAt(i, dummy.matrix);
+        } else {
+          pinesA.setMatrixAt(i, dummy.matrix);
+          pinesB.setMatrixAt(i, dummy.matrix);
+          broadleaf.setMatrixAt(i, hiddenMatrix);
+        }
       }
       for (let i = 0; i < props.count; i++) {
         props.getMatrixAt(i, dummy.matrix);
@@ -522,23 +770,34 @@ function makeScenery(scene, getSeed = () => 1) {
         trunks.instanceMatrix.needsUpdate = true;
         pinesA.instanceMatrix.needsUpdate = true;
         pinesB.instanceMatrix.needsUpdate = true;
+        broadleaf.instanceMatrix.needsUpdate = true;
       }
       if (props.count) props.instanceMatrix.needsUpdate = true;
       return;
     }
     lastChunk = chunk;
 
-    trunks.count = pinesA.count = pinesB.count = 0;
+    trunks.count = pinesA.count = pinesB.count = broadleaf.count = 0;
     houses.count = roofs.count = 0;
     towers.count = 0;
     posts.count = bulbs.count = 0;
     props.count = 0;
     barriers.count = 0;
+    fencePosts.count = fenceRails.count = 0;
+    utilityPoles.count = wires.count = 0;
+    monorailBeams.count = monorailPosts.count = 0;
+    fairyLights.count = 0;
+    cornices.count = 0;
+    fairyCursor = 0;
+    corniceCursor = 0;
     destructibles.length = 0;
     for (const glow of lampGlows) glow.visible = false;
+    for (const puddle of lampPuddles) puddle.visible = false;
 
     const firstChunk = chunk - 2;
     const lastChunkIndex = chunk + Math.ceil((ROAD.ahead + 60) / CHUNK);
+    const spanStart = firstChunk * CHUNK;
+    const spanEnd = (lastChunkIndex + 1) * CHUNK;
     let lampIndex = 0;
 
     const point = new THREE.Vector3();
@@ -662,7 +921,95 @@ function makeScenery(scene, getSeed = () => 1) {
       }
     }
 
-    for (const mesh of [trunks, pinesA, pinesB, houses, roofs, towers, posts, bulbs, props, barriers]) {
+    let fencePostCount = 0;
+    let fenceRailCount = 0;
+    const fenceStep = 4.6;
+    let fenceS = Math.ceil((spanStart + fenceStep) / fenceStep) * fenceStep;
+    while (fenceS < spanEnd && fencePostCount + 2 <= FENCE_POOL) {
+      if (!branchInfoAt(fenceS)) {
+        for (const side of [-1, 1]) {
+          roadPoint(fenceS, side * (ROAD.halfWidth + 3.4), point);
+          dummy.position.set(point.x, 0, point.z);
+          dummy.rotation.set(0, roadYaw(fenceS), 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          fencePosts.setMatrixAt(fencePostCount++, dummy.matrix);
+          dummy.position.y = 0.58;
+          dummy.updateMatrix();
+          fenceRails.setMatrixAt(fenceRailCount++, dummy.matrix);
+        }
+      }
+      fenceS += fenceStep;
+    }
+    fencePosts.count = fencePostCount;
+    fenceRails.count = fenceRailCount;
+
+    let utilityCount = 0;
+    let wireCount = 0;
+    const poleStep = 46;
+    let poleS = Math.ceil((spanStart + poleStep) / poleStep) * poleStep;
+    while (poleS + poleStep < spanEnd && utilityCount < UTILITY_POOL) {
+      if (!branchInfoAt(poleS)) {
+        const lat = -(ROAD.halfWidth + 5.2);
+        roadPoint(poleS, lat, wireStart);
+        dummy.position.set(wireStart.x, 0, wireStart.z);
+        dummy.rotation.set(0, roadYaw(poleS), 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        utilityPoles.setMatrixAt(utilityCount++, dummy.matrix);
+        if (wireCount < UTILITY_POOL) {
+          roadPoint(poleS + poleStep, lat, wireEnd);
+          const dx = wireEnd.x - wireStart.x;
+          const dz = wireEnd.z - wireStart.z;
+          const len = Math.hypot(dx, dz);
+          if (Number.isFinite(len) && len > 0.1) {
+            dummy.position.set((wireStart.x + wireEnd.x) * 0.5, 7.1, (wireStart.z + wireEnd.z) * 0.5);
+            dummy.rotation.set(0, Math.atan2(dx, dz), 0);
+            dummy.scale.set(1, 1, len);
+            dummy.updateMatrix();
+            wires.setMatrixAt(wireCount++, dummy.matrix);
+          }
+        }
+      }
+      poleS += poleStep;
+    }
+    utilityPoles.count = utilityCount;
+    wires.count = wireCount;
+
+    let beamCount = 0;
+    const beamStep = 12.4;
+    let beamS = Math.ceil((spanStart + beamStep) / beamStep) * beamStep;
+    while (beamS < spanEnd && beamCount < BEAM_POOL) {
+      roadPoint(beamS, 24, point);
+      dummy.position.set(point.x, 11.2, point.z);
+      dummy.rotation.set(0, roadYaw(beamS), 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      monorailBeams.setMatrixAt(beamCount++, dummy.matrix);
+      beamS += beamStep;
+    }
+    let beamPostCount = 0;
+    const beamPostStep = 49.6;
+    let beamPostS = Math.ceil((spanStart + beamPostStep) / beamPostStep) * beamPostStep;
+    while (beamPostS < spanEnd && beamPostCount < BEAM_POST_POOL) {
+      roadPoint(beamPostS, 24, point);
+      dummy.position.set(point.x, 0, point.z);
+      dummy.rotation.set(0, roadYaw(beamPostS), 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      monorailPosts.setMatrixAt(beamPostCount++, dummy.matrix);
+      beamPostS += beamPostStep;
+    }
+    monorailBeams.count = beamCount;
+    monorailPosts.count = beamPostCount;
+
+    cornices.count = mode === 'dusk' ? corniceCursor : 0;
+    fairyLights.count = mode === 'dusk' ? fairyCursor : 0;
+
+    for (const mesh of [
+      trunks, pinesA, pinesB, broadleaf, houses, roofs, towers, posts, bulbs, props, barriers,
+      fairyLights, cornices, fencePosts, fenceRails, utilityPoles, wires, monorailBeams, monorailPosts,
+    ]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
@@ -790,9 +1137,20 @@ export function createWorld(scene) {
   const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6fb98a, 1.25);
   const key = new THREE.DirectionalLight(0xfff0d0, 2.1);
   key.position.set(90, 120, 40);
+  key.castShadow = false;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -36;
+  key.shadow.camera.right = 36;
+  key.shadow.camera.top = 36;
+  key.shadow.camera.bottom = -36;
+  key.shadow.camera.near = 10;
+  key.shadow.camera.far = 320;
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.03;
+  key.shadow.camera.updateProjectionMatrix();
   const rim = new THREE.DirectionalLight(0xbfe0ff, 0.7);
   rim.position.set(-70, 50, -90);
-  scene.add(hemi, key, rim);
+  scene.add(hemi, key, rim, key.target);
 
   let mode = 'day';
   let mapSeed = 1;
@@ -814,6 +1172,7 @@ export function createWorld(scene) {
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.12;
+  ground.receiveShadow = true;
   scene.add(ground);
 
   const scenery = makeScenery(scene, () => mapSeed);
@@ -841,17 +1200,20 @@ export function createWorld(scene) {
   function applyMode(nextMode) {
     mode = nextMode === 'dusk' ? 'dusk' : 'day';
     const day = mode === 'day';
-    scene.fog.color.setHex(day ? FOG_DAY : FOG_DUSK);
-    scene.fog.near = day ? 120 : 90;
-    scene.fog.far = day ? 720 : 560;
-    hemi.color.setHex(day ? 0xfff5e4 : 0x8ea0ff);
-    hemi.groundColor.setHex(day ? 0x466d6b : 0x3b5a5a);
-    hemi.intensity = day ? 1.35 : 0.85;
-    key.color.setHex(day ? 0xfff4dc : 0xbfd0ff);
-    key.intensity = day ? 2.4 : 0.95;
-    rim.color.setHex(day ? 0xbfe6ff : 0x89a8ff);
-    rim.intensity = day ? 0.85 : 0.95;
-    ground.material.color.setHex(day ? 0x466d6b : 0x263848);
+    if (scene.fog) {
+      scene.fog.color.set(day ? FOG_DAY : FOG_DUSK);
+      scene.fog.near = day ? 120 : 85;
+      scene.fog.far = day ? 720 : 560;
+    }
+    hemi.color.setHex(day ? 0xfff5e4 : 0x7fd8d2);
+    hemi.groundColor.setHex(day ? 0x466d6b : 0x153438);
+    hemi.intensity = day ? 1.35 : 0.78;
+    key.color.setHex(day ? 0xfff4dc : 0xbfe6ff);
+    key.intensity = day ? 2.4 : 0.88;
+    rim.color.setHex(day ? 0xbfe6ff : 0x00e5ff);
+    rim.intensity = day ? 0.85 : 0.75;
+    ground.material.color.setHex(day ? 0x466d6b : 0x1b3336);
+    key.castShadow = day;
 
     scene.remove(sky);
     scene.remove(sun);
@@ -872,6 +1234,13 @@ export function createWorld(scene) {
     mountains.position.set(point.x, 0, point.z);
     ground.position.x = point.x;
     ground.position.z = point.z;
+
+    const shadowTexel = 72 / 1024;
+    const anchorX = Math.round(point.x / shadowTexel) * shadowTexel;
+    const anchorZ = Math.round(point.z / shadowTexel) * shadowTexel;
+    key.position.set(anchorX + 90, 120, anchorZ + 40);
+    key.target.position.set(anchorX, 0, anchorZ);
+    key.target.updateMatrixWorld();
 
     scenery.update(s, time);
     balloons.update(s, time);
@@ -903,5 +1272,5 @@ export function createWorld(scene) {
 
   applyMode('day');
 
-  return { update, reset, setMode: applyMode, setMap, hit: scenery.hit, get mode() { return mode; }, get mapSeed() { return mapSeed; } };
+  return { update, reset, setMode: applyMode, setMap, hit: scenery.hit, get mode() { return mode; }, get mapSeed() { return mapSeed; }, get sunPosition() { return sun.position; } };
 }

@@ -42,11 +42,13 @@ export function createTraffic(scene, { onPass } = {}) {
   let mapSeed = 1;
   for (let i = 0; i < TRAFFIC_POOL; i++) {
     const oncoming = i < TRAFFIC_ONCOMING;
-    const paint = TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
-    const car = createCar(group, { detail: "traffic", paint });
+    const patrol = i === 0 || i === TRAFFIC_ONCOMING;
+    const paint = patrol ? 0xf4f7fb : TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
+    const car = createCar(group, { detail: "traffic", paint, patrol });
     const slot = {
       car,
       oncoming,
+      patrol,
       s: 0,
       lane: oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE,
       targetLane: oncoming ? -TRAFFIC_LANE : TRAFFIC_LANE,
@@ -264,6 +266,9 @@ export function createTraffic(scene, { onPass } = {}) {
     },
     get fromBehindCount() {
       return slots.filter((s) => !s.oncoming).length;
+    },
+    get patrolCount() {
+      return slots.filter((s) => s.patrol).length;
     },
     CAR,
     TRAFFIC_POOL,

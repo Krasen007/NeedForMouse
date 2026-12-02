@@ -48,3 +48,12 @@ test('touch input and cursor behavior remain styled', () => {
   assert.match(css, /body\.mouse-locked #cursor/);
   assert.match(css, /\.hud-btn\.active/);
 });
+
+test('heat badge consolidates lap progress with five flames', () => {
+  assertOneElement('nfs-heat');
+  assert.equal([...html.matchAll(/class="heat-flame"/g)].length, 5);
+  assert.doesNotMatch(html, /\bid="lap-badge"/);
+  assert.match(css, /#nfs-heat/);
+  assert.match(css, /\.heat-flame\.is-active/);
+  assert.match(css, /@keyframes heat-pulse/);
+});

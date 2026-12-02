@@ -19,6 +19,14 @@ export function formatOdometer(meters) {
   return `${km.toFixed(1).padStart(6, "0")} KM`;
 }
 
+export function computeHeatLevel(combo, shortcutActive = false, turboActive = false) {
+  const safeCombo = Number.isFinite(combo) ? Math.max(0, combo) : 0;
+  return Math.min(
+    5,
+    Math.floor(safeCombo / 2) + (shortcutActive || turboActive ? 1 : 0),
+  );
+}
+
 export function speedToGearAndRpm(speedMps) {
   const kmh = Math.max(
     0,
@@ -231,7 +239,7 @@ export function renderMinimap(ctx, size, track, player, racers = []) {
   ctx.stroke();
 }
 
-export function renderTachometer(ctx, size, rpm, boost = 0.88) {
+export function renderTachometer(ctx, size, rpm, boost = 0.88, fx = {}) {
   if (!ctx) return;
   const cx = size * 0.54;
   const cy = size * 0.52;
@@ -239,6 +247,9 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
   const startAngle = Math.PI * 0.75; // 135 deg
   const endAngle = Math.PI * 2.15; // 387 deg
   const span = endAngle - startAngle;
+  const fxActive = !!fx.active;
+  const fxTime = Number.isFinite(fx.time) ? fx.time : 0;
+  const pulse = fxActive ? 0.5 + 0.5 * Math.sin(fxTime * 14) : 0;
 
   ctx.clearRect(0, 0, size, size);
 
@@ -261,9 +272,12 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
 
   ctx.strokeStyle = HUD_COLORS.tachometerRed;
   ctx.shadowColor = HUD_COLORS.tachometerRed;
+  ctx.shadowBlur = fxActive ? 14 + 12 * pulse : 0;
+  ctx.lineWidth = fxActive ? 8.5 : 7;
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 6, redSplit + 0.05, endAngle);
   ctx.stroke();
+  ctx.lineWidth = 7;
   ctx.shadowBlur = 0;
 
   // Left-side nitrous boost arc
@@ -285,6 +299,20 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     nStart + (nEnd - nStart) * Math.min(1, Math.max(0, boost)),
   );
   ctx.stroke();
+
+  // Nitrous bottle icon beneath the boost arc
+  ctx.save();
+  ctx.translate(cx - radius * 0.66, cy + radius * 0.74);
+  ctx.rotate(-0.2);
+  ctx.fillStyle = HUD_COLORS.boostTrack;
+  ctx.strokeStyle = HUD_COLORS.boostFill;
+  ctx.lineWidth = 1.6;
+  ctx.fillRect(-6, -2, 12, 18);
+  ctx.strokeRect(-6, -2, 12, 18);
+  ctx.fillRect(-2, -8, 4, 6);
+  ctx.fillStyle = HUD_COLORS.boostFill;
+  ctx.fillRect(-4, 2, 8, 11);
+  ctx.restore();
 
   // RPM Ticks 0..10
   ctx.font = 'bold 10px "Segoe UI", sans-serif';
@@ -324,6 +352,15 @@ export function renderTachometer(ctx, size, rpm, boost = 0.88) {
     cy + Math.sin(needleAngle) * (radius - 6),
   );
   ctx.stroke();
+
+  // Glowing needle cap
+  ctx.fillStyle = HUD_COLORS.tachometerCyan;
+  ctx.shadowColor = HUD_COLORS.tachometerCyan;
+  ctx.shadowBlur = fxActive ? 12 + 6 * pulse : 8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
 }
 
 export function createNfsHud() {
@@ -337,6 +374,8 @@ export function createNfsHud() {
   const speedEl = document.getElementById("speed-val");
   const gearEl = document.getElementById("gear-val");
   const odoEl = document.getElementById("odo-val");
+  const heatEl = document.getElementById("nfs-heat");
+  const heatFlames = document.querySelectorAll("#nfs-heat .heat-flame");
 
   const miniCtx = minimapCanvas?.getContext?.("2d") || null;
   const tachoCtx = tachoCanvas?.getContext?.("2d") || null;
@@ -363,6 +402,8 @@ export function createNfsHud() {
     targetLaps = 1,
     racers = [],
     shortcutActive = false,
+    combo = 0,
+    turboActive = false,
   } = {}) {
     const activeSeed = getActiveMapConfig()?.seed ?? 1;
     if (activeSeed !== lastSeed) invalidateTrack();
@@ -396,6 +437,12 @@ export function createNfsHud() {
       );
     if (lapEl)
       lapEl.textContent = `${Math.min(targetLaps, Math.max(1, lap))}/${targetLaps}`;
+    const safeCombo = Number.isFinite(combo) ? Math.max(0, combo) : 0;
+    const heatLevel = computeHeatLevel(safeCombo, shortcutActive, turboActive);
+    if (heatEl) heatEl.classList.toggle("is-hot", heatLevel >= 4);
+    for (let i = 0; i < heatFlames.length; i++) {
+      heatFlames[i].classList.toggle("is-active", i < heatLevel);
+    }
     const pct = Math.min(
       100,
       Math.max(
@@ -427,6 +474,7 @@ export function createNfsHud() {
         tachoCanvas.width,
         rpm,
         shortcutActive ? 1.0 : 0.82,
+        { active: shortcutActive || turboActive, time: raceTime },
       );
     }
   }

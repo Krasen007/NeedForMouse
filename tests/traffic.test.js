@@ -106,3 +106,15 @@ test('from-behind traffic evades player lane instead of driving through', () => 
   assert.ok(Math.abs(behind.lane - 2.6) > 0.5 || Math.abs(behind.lane + 2.6) < 1.2, `lane=${behind.lane}`);
   assert.ok(Math.abs(behind.lane) <= ROAD.driveHalf + 1e-6);
 });
+
+test('patrol cruisers occupy the hero and first oncoming slots', () => {
+  const t = makeTraffic();
+  assert.equal(t.patrolCount, 2);
+  assert.equal(t.slots[0].patrol, true);
+  assert.equal(t.slots[TRAFFIC_ONCOMING].patrol, true);
+  for (let i = 0; i < t.slots.length; i++) {
+    if (i !== 0 && i !== TRAFFIC_ONCOMING) assert.equal(t.slots[i].patrol, false);
+  }
+  t.reset();
+  assert.equal(t.patrolCount, 2);
+});

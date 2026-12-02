@@ -7,6 +7,8 @@ import {
   speedToGearAndRpm,
   computeStandings,
   sampleTrackLoop,
+  computeHeatLevel,
+  renderTachometer,
 } from '../src/hud.js';
 import { CIRCUIT_LENGTH, setActiveMapConfig, makeMapConfig } from '../src/road.js';
 
@@ -53,4 +55,36 @@ test('sampleTrackLoop samples real procedural circuit and branches', () => {
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z));
   }
   assert.ok(CIRCUIT_LENGTH > 0);
+});
+
+test('heat level tracks combo and turbo within five flames', () => {
+  assert.equal(computeHeatLevel(0), 0);
+  assert.equal(computeHeatLevel(1), 0);
+  assert.equal(computeHeatLevel(2), 1);
+  assert.equal(computeHeatLevel(5), 2);
+  assert.equal(computeHeatLevel(10), 5);
+  assert.equal(computeHeatLevel(40), 5);
+  assert.equal(computeHeatLevel(3, true), 2);
+  assert.equal(computeHeatLevel(0, false, true), 1);
+  assert.equal(computeHeatLevel(4, true, true), 3);
+  assert.equal(computeHeatLevel(NaN), 0);
+  assert.equal(computeHeatLevel(-4), 0);
+});
+
+test('tachometer renders boost effects without throwing', () => {
+  const ctx = new Proxy(
+    {},
+    {
+      get: (target, key) => (key in target ? target[key] : () => {}),
+      set: (target, key, value) => {
+        target[key] = value;
+        return true;
+      },
+    },
+  );
+  assert.doesNotThrow(() => renderTachometer(ctx, 220, 4.5));
+  assert.doesNotThrow(() =>
+    renderTachometer(ctx, 220, 9.8, 1, { active: true, time: 3.2 }),
+  );
+  assert.doesNotThrow(() => renderTachometer(ctx, 0, NaN, NaN, { active: true }));
 });

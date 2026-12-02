@@ -139,4 +139,16 @@ make the showcased cars match the selection, currently the last selected car is 
 
 ---
 [User Request]:
+lets implement some of the visual features from those design concepts, do not change any code yet just create implementation plan and save it
+
+---
+[User Request]:
 make the showcased cars match the selection, currently the last selected car is rotating the first, also make sure there is a bit of a zoom when the car is selected so that we can see it up close better
+
+---
+[User Request]:
+lets implement some of the visual features from those design concepts, do not change any code yet just create implementation plan and save it
+
+---
+[User Request]:
+read visual-implementation-plan.md and then implement implementation_plan.md

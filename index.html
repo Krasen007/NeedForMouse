@@ -25,10 +25,23 @@
             <span class="star-icon" aria-hidden="true">&#9733;</span>
             <span id="count">0</span>
           </div>
-          <div id="lap-badge" aria-live="polite" aria-label="Lap">
-            <svg class="flag-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span id="lap-num">1</span>
-          </div>
+        </div>
+      </div>
+
+      <div id="nfs-heat" aria-label="Heat level and lap progress">
+        <div class="heat-flames" aria-hidden="true">
+          <span class="heat-flame"></span>
+          <span class="heat-flame"></span>
+          <span class="heat-flame"></span>
+          <span class="heat-flame"></span>
+          <span class="heat-flame"></span>
+        </div>
+        <div class="heat-lap">
+          <span class="heat-lap-label">RUN</span>
+          <span id="lap-num">1</span>
+          <span class="heat-lap-sep">&middot;</span>
+          <span class="heat-lap-label">LAP</span>
+          <span id="nfs-lap">1/1</span>
         </div>
       </div>
 
@@ -36,7 +49,6 @@
         <div id="nfs-telemetry" aria-label="Race telemetry">
           <div class="tele-time-lap">
             <span id="nfs-time">0.00</span>
-            <span id="nfs-lap">1/1</span>
           </div>
           <div id="nfs-progress">0%</div>
         </div>
