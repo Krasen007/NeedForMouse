@@ -19,6 +19,9 @@ const UTILITY_POOL = 16;
 const BEAM_POOL = 56;
 const BEAM_POST_POOL = 20;
 const MARQUEE_POOL = 6;
+const MONORAIL_START = CIRCUIT_LENGTH * 0.12;
+const MONORAIL_END = CIRCUIT_LENGTH * 0.62;
+const MONORAIL_STATION_POOL = 2;
 
 const FOG_DAY = SKY_COLORS.fogDay;
 const FOG_DUSK = SKY_COLORS.fogDusk;
@@ -426,6 +429,36 @@ function makeScenery(scene, getSeed = () => 1) {
     }
   }
 
+  const stationMat = new THREE.MeshStandardMaterial({ color: 0x2f3c48, roughness: 0.6, metalness: 0.35 });
+  const stationRoofMat = new THREE.MeshStandardMaterial({ color: 0x0f1f2a, roughness: 0.45, metalness: 0.5, emissive: 0x002a35, emissiveIntensity: 0.35 });
+  const stationSignMat = new THREE.MeshBasicMaterial({ color: 0x7ef3ff, toneMapped: false });
+  const monorailStations = [];
+  for (let i = 0; i < MONORAIL_STATION_POOL; i++) {
+    const station = new THREE.Group();
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.6, 12), stationMat);
+    platform.position.y = 8.0;
+    platform.castShadow = true;
+    platform.receiveShadow = true;
+    station.add(platform);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.35, 12.4), stationRoofMat);
+    roof.position.y = 10.4;
+    roof.castShadow = true;
+    station.add(roof);
+    for (const sx of [-3.2, 3.2]) {
+      for (const sz of [-4.6, 4.6]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.4, 8), stationMat);
+        post.position.set(sx, 9.2, sz);
+        station.add(post);
+      }
+    }
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.6, 0.2), stationSignMat);
+    sign.position.set(0, 10.0, 6.2);
+    station.add(sign);
+    station.visible = false;
+    scene.add(station);
+    monorailStations.push(station);
+  }
+
   const marquees = [];
   const marqueeLabels = ['PALM CITY', 'EDEN SHORES', 'MIAMI'];
   for (let i = 0; i < MARQUEE_POOL; i++) {
@@ -721,11 +754,23 @@ function makeScenery(scene, getSeed = () => 1) {
       sprite.visible = mode === 'dusk';
     }
 
-    const trainTravel = (t * 24) % CIRCUIT_LENGTH;
+    const stationS = [MONORAIL_START, MONORAIL_END];
+    for (let i = 0; i < monorailStations.length; i++) {
+      const ss = stationS[i] ?? MONORAIL_START;
+      roadPoint(ss, 24, signPoint);
+      const st = monorailStations[i];
+      st.position.set(signPoint.x, 0, signPoint.z);
+      st.rotation.y = roadYaw(ss);
+      const rel = ((ss - s) % CIRCUIT_LENGTH + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+      st.visible = mode === 'dusk' && (rel < 420 || rel > CIRCUIT_LENGTH - 120);
+    }
+
+    const monorailLength = MONORAIL_END - MONORAIL_START;
+    const trainTravel = (t * 18) % Math.max(1, monorailLength);
     for (const tc of trainCars) {
-      const carS = trainTravel + tc.train * (CIRCUIT_LENGTH * 0.5) + tc.index * 6.6;
+      const carS = MONORAIL_START + trainTravel + tc.index * 6.6;
       const rel = ((carS - s) % CIRCUIT_LENGTH + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
-      const visible = mode === 'dusk' && (rel < 380 || rel > CIRCUIT_LENGTH - 80);
+      const visible = mode === 'dusk' && carS >= MONORAIL_START && carS <= MONORAIL_END + 6 && (rel < 380 || rel > CIRCUIT_LENGTH - 80);
       tc.mesh.visible = visible;
       if (visible) {
         roadPoint(carS, 24, trainPoint);
@@ -802,13 +847,19 @@ function makeScenery(scene, getSeed = () => 1) {
 
     const point = new THREE.Vector3();
 
+    const parkCell = 6;
     for (let k = firstChunk; k <= lastChunkIndex; k++) {
       for (const side of [-1, 1]) {
         const mapSeed = Number.isFinite(getSeed()) ? getSeed() : 1;
         const seed = k * 13 + (side > 0 ? 5 : 1) + mapSeed * 1000;
         const sProp = k * CHUNK + 3 + hash(seed) * (CHUNK - 6);
+        const parkId = Math.floor(k / parkCell);
+        const parkSeed = parkId * 97 + (side > 0 ? 17 : 3) + mapSeed * 131;
+        const parkActive = hash(parkSeed + 0.5) < 0.34;
+        const parkCenter = (parkId * parkCell + parkCell * 0.5) * CHUNK;
+        const parkHalfSpan = parkCell * CHUNK * 0.52;
 
-        if (hash(seed + 2) < 0.24) {
+        if (!parkActive && hash(seed + 2) < 0.24) {
           if (houses.count < HOUSE_POOL) {
             const lateral = side * (22 + hash(seed + 3) * 10);
             roadPoint(sProp, lateral, point);
@@ -839,7 +890,41 @@ function makeScenery(scene, getSeed = () => 1) {
           }
         }
 
-        if (hash(seed + 12) < 0.65 && trunks.count < TREE_POOL) {
+        if (parkActive) {
+          const parkT = Math.abs(sProp - parkCenter) / parkHalfSpan;
+          const parkDensity = 1 - Math.min(1, parkT);
+          const clusterCount = 1 + (hash(parkSeed + 7) > 0.55 ? 1 : 0);
+          for (let c = 0; c < clusterCount && trunks.count < TREE_POOL; c++) {
+            const clusterS = parkCenter + (hash(parkSeed + c * 19 + 11) - 0.5) * parkCell * CHUNK * 0.7;
+            const clusterLat = side * (16 + hash(parkSeed + c * 19 + 13) * 12);
+            const treesInCluster = 2 + Math.floor(hash(parkSeed + c * 19 + 17) * 3);
+            for (let t = 0; t < treesInCluster && trunks.count < TREE_POOL; t++) {
+              const ts = clusterS + (hash(parkSeed + c * 31 + t * 7 + 23) - 0.5) * 10;
+              const tl = clusterLat + (hash(parkSeed + c * 31 + t * 7 + 29) - 0.5) * 9;
+              if (Math.abs(tl) < ROAD.halfWidth + 4.5) continue;
+              roadPoint(ts, tl, point);
+              if (isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 4.2)) continue;
+              const broadScale = 0.95 + hash(parkSeed + c * 31 + t * 7 + 37) * 0.55;
+              placeTree(point.x, point.z, hash(parkSeed + c * 31 + t * 7 + 41) * Math.PI * 2, broadScale, 0.95 + hash(parkSeed + c * 31 + t * 7 + 43) * 0.2);
+            }
+          }
+          if (props.count < PROP_POOL && hash(seed + 121) < 0.28 * parkDensity) {
+            const ps = sProp + (hash(seed + 123) - 0.5) * 8;
+            const pl = side * (ROAD.halfWidth + 3.4 + hash(seed + 127) * 3.2);
+            roadPoint(ps, pl, point);
+            if (!isTooCloseToTrack(point.x, point.z, ROAD.halfWidth + 3.8)) {
+              dummy.position.set(point.x, 0, point.z);
+              dummy.rotation.set(0, hash(seed + 131) * Math.PI, 0);
+              const sc = 1.1 + hash(seed + 137) * 0.5;
+              dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.4);
+              dummy.updateMatrix();
+              props.setMatrixAt(props.count, dummy.matrix);
+              color.setHex(hash(seed + 139) > 0.5 ? 0x7fb069 : 0xffd166);
+              props.setColorAt(props.count, color);
+              props.count++;
+            }
+          }
+        } else if (hash(seed + 12) < 0.65 && trunks.count < TREE_POOL) {
           const s2 = k * CHUNK + hash(seed + 13) * CHUNK;
           const lateral = side * (18 + hash(seed + 14) * 20);
           roadPoint(s2, lateral, point);
@@ -855,7 +940,7 @@ function makeScenery(scene, getSeed = () => 1) {
         }
 
         // Tall Miami glass-and-steel skyscrapers in the mid-ground skyline
-        if (k % 2 === 0 && hash(seed + 23) < 0.45 && towers.count < TOWER_POOL) {
+        if (!parkActive && k % 2 === 0 && hash(seed + 23) < 0.45 && towers.count < TOWER_POOL) {
           const sSky = k * CHUNK + hash(seed + 29) * CHUNK;
           const latSky = side * (44 + hash(seed + 31) * 42);
           roadPoint(sSky, latSky, point);
@@ -978,8 +1063,8 @@ function makeScenery(scene, getSeed = () => 1) {
 
     let beamCount = 0;
     const beamStep = 12.4;
-    let beamS = Math.ceil((spanStart + beamStep) / beamStep) * beamStep;
-    while (beamS < spanEnd && beamCount < BEAM_POOL) {
+    let beamS = Math.ceil((Math.max(spanStart, MONORAIL_START) + beamStep) / beamStep) * beamStep;
+    while (beamS < Math.min(spanEnd, MONORAIL_END) && beamCount < BEAM_POOL) {
       roadPoint(beamS, 24, point);
       dummy.position.set(point.x, 11.2, point.z);
       dummy.rotation.set(0, roadYaw(beamS), 0);
@@ -990,8 +1075,8 @@ function makeScenery(scene, getSeed = () => 1) {
     }
     let beamPostCount = 0;
     const beamPostStep = 49.6;
-    let beamPostS = Math.ceil((spanStart + beamPostStep) / beamPostStep) * beamPostStep;
-    while (beamPostS < spanEnd && beamPostCount < BEAM_POST_POOL) {
+    let beamPostS = Math.ceil((Math.max(spanStart, MONORAIL_START) + beamPostStep) / beamPostStep) * beamPostStep;
+    while (beamPostS < Math.min(spanEnd, MONORAIL_END) && beamPostCount < BEAM_POST_POOL) {
       roadPoint(beamPostS, 24, point);
       dummy.position.set(point.x, 0, point.z);
       dummy.rotation.set(0, roadYaw(beamPostS), 0);

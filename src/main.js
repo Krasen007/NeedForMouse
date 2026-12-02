@@ -519,16 +519,20 @@ syncMouseLock(false);
 
 goBtn.addEventListener('click', (event) => { event.stopPropagation(); startGame(); });
 function updateHudLocks() {
-  const paintLocked = !state.unlockPaint;
-  const customLocked = !state.unlockCustomize;
+  const inRaceHud = state.started && !state.waitingNextMap;
+  const paintLocked = !state.unlockPaint || inRaceHud;
+  const customLocked = !state.unlockCustomize || inRaceHud;
   paintBtn.disabled = paintLocked;
   paintBtn.classList.toggle('locked', paintLocked);
+  paintBtn.classList.toggle('hidden', inRaceHud);
   paintBtn.setAttribute('aria-hidden', paintLocked ? 'true' : 'false');
   hatBtn.disabled = customLocked;
   hatBtn.classList.toggle('locked', customLocked);
+  hatBtn.classList.toggle('hidden', inRaceHud);
   hatBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false');
   hornBtn.disabled = customLocked;
   hornBtn.classList.toggle('locked', customLocked);
+  hornBtn.classList.toggle('hidden', inRaceHud);
   hornBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false');
   if (paintLocked) paintPickerEl.classList.add('hidden');
   if (customLocked) customPickerEl.classList.add('hidden');

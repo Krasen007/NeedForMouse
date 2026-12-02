@@ -61,6 +61,7 @@ export function createAudio() {
   let rockPattern = [];
   let lastSpeed = 0;
   let showcase = false;
+  let paused = false;
   let slowThemeNextTime = 0;
   let slowThemeStep = 0;
 
@@ -232,6 +233,7 @@ export function createAudio() {
 
   function update(speed) {
     if (!ctx || !running) return;
+    if (paused) return;
     if (ctx.state === 'suspended') Promise.resolve(ctx.resume()).catch(console.warn);
     const s = Number.isFinite(speed) ? speed : 0;
     lastSpeed = s;
@@ -378,7 +380,8 @@ export function createAudio() {
     return muted;
   }
 
-  function setPaused(paused) {
+  function setPaused(v) {
+    paused = !!v;
     if (!ctx || !running) return;
     if (paused) Promise.resolve(ctx.suspend()).catch(console.warn);
     else Promise.resolve(ctx.resume()).catch(console.warn);

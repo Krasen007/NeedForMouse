@@ -225,3 +225,9 @@ on the night map change the headlights fx to be the same as in day mode
 on the night map change the headlights fx to be the same as in day mode
 
 as per gdd make sure after Lap 3; hat/horn customization (#garage-custom) after Lap 4. Starting at the Lap 4 showcase, all four car variants are displayed side by side in the same left-to-right order as the model picker, with room around the full lineup.  currently on lap 3 i see the car model picker instead of the customization, also there is a bug where the title of the race cars shows the first car 1st but when i pass them they should show 2nd
+
+## User
+1. remove the color and customization buttons on the hud when the lap starts its not needed 
+2. when i alt tab the music stops but the car engine noise doesn't make it stop as well
+3. make the round trees spawn in clusters to feel more like woods or parks, actually parks is a good idea lets make some park like parts in the map when the player is on a run
+4. the monorail should not be present on the whole level, it should have something like a start station and an end station

@@ -506,6 +506,7 @@ body.started #hud {
 .hud-btn:hover, #mute:hover { transform: scale(1.07); }
 .hud-btn:active, #mute:active { transform: scale(0.94); }
 .hud-btn.locked { opacity: 0.28; filter: grayscale(0.25); cursor: default; transform: none; pointer-events: none; }
+.hud-btn.hidden { display: none; }
 
 .hud-btn svg, #mute svg { width: 28px; height: 28px; }
 #fullscreen svg, #lock svg {
