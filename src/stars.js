@@ -172,10 +172,7 @@ export function createStars(scene, { onCollect } = {}) {
 
       const ahead = item.s - sSafe;
 
-      // gentle arc magnetism + wider generous pickup
-      if (ahead > 2 && ahead < 16 && Math.abs(carOff - item.drawOffset) < 5) {
-        item.drawOffset += (carOff - item.drawOffset) * (1 - Math.exp(-safeDt * 2.4));
-      }
+
 
       if (!item.collected && Math.abs(item.s - sSafe) < 2.2 && Math.abs(carOff - item.drawOffset) < COLLECT_RADIUS) {
         roadPoint(item.s, item.drawOffset, point);

@@ -519,23 +519,17 @@ syncMouseLock(false);
 
 goBtn.addEventListener('click', (event) => { event.stopPropagation(); startGame(); });
 function updateHudLocks() {
-  const inRaceHud = state.started && !state.waitingNextMap;
-  const paintLocked = !state.unlockPaint || inRaceHud;
-  const customLocked = !state.unlockCustomize || inRaceHud;
-  paintBtn.disabled = paintLocked;
-  paintBtn.classList.toggle('locked', paintLocked);
-  paintBtn.classList.toggle('hidden', inRaceHud);
-  paintBtn.setAttribute('aria-hidden', paintLocked ? 'true' : 'false');
-  hatBtn.disabled = customLocked;
-  hatBtn.classList.toggle('locked', customLocked);
-  hatBtn.classList.toggle('hidden', inRaceHud);
-  hatBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false');
-  hornBtn.disabled = customLocked;
-  hornBtn.classList.toggle('locked', customLocked);
-  hornBtn.classList.toggle('hidden', inRaceHud);
-  hornBtn.setAttribute('aria-hidden', customLocked ? 'true' : 'false');
-  if (paintLocked) paintPickerEl.classList.add('hidden');
-  if (customLocked) customPickerEl.classList.add('hidden');
+  paintBtn.disabled = true;
+  hatBtn.disabled = true;
+  hornBtn.disabled = true;
+  paintBtn.classList.add('locked', 'hidden');
+  hatBtn.classList.add('locked', 'hidden');
+  hornBtn.classList.add('locked', 'hidden');
+  paintBtn.setAttribute('aria-hidden', 'true');
+  hatBtn.setAttribute('aria-hidden', 'true');
+  hornBtn.setAttribute('aria-hidden', 'true');
+  paintPickerEl.classList.add('hidden');
+  customPickerEl.classList.add('hidden');
 }
 
 function syncSwatchActive() {
@@ -911,8 +905,10 @@ function startGame() {
   if (mode === 'dusk') {
     state.unlockPaint = true;
     state.unlockCustomize = true;
-    updateHudLocks();
   }
+  updateHudLocks();
+  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+  syncMouseLock(false);
   document.body.classList.add('started');
   startEl.classList.add('hidden');
   audio.start();
@@ -988,8 +984,11 @@ function restartRace({ nextMap = false, keepPlaying = false, freshRun = false } 
   endEl.classList.remove('shown');
   startEl.classList.toggle('hidden', state.started);
 
-  if (state.started) beginCountdown();
-  else stopCountdown();
+  if (state.started) {
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    syncMouseLock(false);
+    beginCountdown();
+  } else stopCountdown();
   totalEl.textContent = String(state.score);
   updateHudLocks();
 }
@@ -1263,20 +1262,15 @@ function tick(now) {
     audio.cheer();
     confetti.burst(carPoint.x, 1, carPoint.z);
 
-    // Pause on stage menu with car visible:
-    // After Lap 1 -> Next Map button
-    // After Lap 2 -> Garage (pick new color) -> Continue to Night
-    // After Lap 3 -> Garage (hat/horn customization) -> Continue
-    // After Lap 4+ -> Garage (model + color + hat/customization) -> Continue to Day
     state.waitingNextMap = true;
     if (document.pointerLockElement) document.exitPointerLock?.();
     syncMouseLock(false);
     showcaseAngle = 0;
-    const showPaintGarage = state.totalLaps === 2 || state.totalLaps >= 4;
-    const showVariantGarage = state.totalLaps >= 4;
-    const showCustomGarage = state.totalLaps === 3 || state.totalLaps >= 4;
+    const showPaintGarage = state.totalLaps >= 1;
+    const showVariantGarage = state.totalLaps >= 3;
+    const showCustomGarage = state.totalLaps >= 2;
     const showAnyGarage = showPaintGarage || showVariantGarage || showCustomGarage;
-    if (state.totalLaps >= 4) {
+    if (state.totalLaps >= 3) {
       createGarageCars();
     }
     stageMenuEl.classList.toggle('garage-mode', showAnyGarage);

@@ -231,3 +231,14 @@ as per gdd make sure after Lap 3; hat/horn customization (#garage-custom) after 
 2. when i alt tab the music stops but the car engine noise doesn't make it stop as well
 3. make the round trees spawn in clusters to feel more like woods or parks, actually parks is a good idea lets make some park like parts in the map when the player is on a run
 4. the monorail should not be present on the whole level, it should have something like a start station and an end station
+
+## User
+1. make the stars not going automatically to the player
+2. the audio of the car engine does not pause when alt tab
+
+## User
+1. when the lap starts the mouse should auto be disabled
+2. hide the hud for colors and customization at all time
+
+## User
+lets switch lap 1 garage, after lap 1 the player can pick color, lap 2 pick color and customizze, lap 3+ pick car everything

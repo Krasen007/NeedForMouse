@@ -383,8 +383,14 @@ export function createAudio() {
   function setPaused(v) {
     paused = !!v;
     if (!ctx || !running) return;
-    if (paused) Promise.resolve(ctx.suspend()).catch(console.warn);
-    else Promise.resolve(ctx.resume()).catch(console.warn);
+    const now = ctx.currentTime;
+    if (paused) {
+      if (engineGain) engineGain.gain.setTargetAtTime(0, now, 0.05);
+      Promise.resolve(ctx.suspend()).catch(console.warn);
+    } else {
+      Promise.resolve(ctx.resume()).catch(console.warn);
+      if (engineGain && !showcase) engineGain.gain.setTargetAtTime(ENGINE_GAIN, now, 0.1);
+    }
   }
 
   function reset() {
