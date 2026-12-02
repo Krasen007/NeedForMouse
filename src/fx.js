@@ -230,7 +230,7 @@ export function createTireSpray(scene, { count = 40 } = {}) {
   }
 
   function update(dt, { active = false, x = 0, z = 0, yaw = 0, speed = 0 } = {}) {
-    const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     const safeSpeed = Number.isFinite(speed) ? speed : 0;
 
     if (active && safeSpeed > 22) {

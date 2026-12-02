@@ -74,18 +74,57 @@ test('racers wrap distances through the circuit without NaN', () => {
 });
 
 test('nameplates carry live ranks that follow distance and reset', () => {
-  const r = makeRacers();
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  globalThis.document = {
+    createElement() {
+      let context;
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext() {
+          context ??= new Proxy(
+            {
+              clearRect() { this.lastText = null; },
+              fillText(text) { this.lastText = text; },
+              createLinearGradient() { return { addColorStop() {} }; },
+            },
+            {
+              get: (target, key) => (key in target ? target[key] : () => {}),
+              set: (target, key, value) => {
+                target[key] = value;
+                return true;
+              },
+            },
+          );
+          return context;
+        },
+      };
+      return canvas;
+    },
+  };
+  let r;
+  try {
+    r = makeRacers();
+  } finally {
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
   assert.equal(r.nameplateRanks.length, RACER_COUNT);
-  assert.deepEqual([...r.nameplateRanks].sort(), [1, 2, 3]);
-  assert.equal(r.nameplateCount, typeof document === 'undefined' ? 0 : RACER_COUNT);
-  assert.ok(r.slots.every((s) => s.plate !== null || typeof document === 'undefined'));
+  assert.deepEqual([...r.nameplateRanks].sort((a, b) => a - b), [1, 2, 3]);
+  assert.equal(r.nameplateCount, RACER_COUNT);
+  assert.ok(r.slots.every((s) => s.plate !== null));
 
-  for (let i = 0; i < 120; i++) r.update(1 / 60, i, 0, i / 60);
-  assert.deepEqual([...r.nameplateRanks].sort(), [1, 2, 3]);
-  const leader = r.slots.reduce((a, b) => (b.distance > a.distance ? b : a));
-  assert.equal(leader.rank, 1);
-
+  r.slots[0].distance = 300;
+  r.slots[1].distance = 100;
+  r.slots[2].distance = 200;
+  r.update(0, 0, 0, 0);
+  assert.deepEqual(r.slots.map((slot) => slot.rank), [1, 3, 2]);
+  assert.deepEqual(r.slots.map((slot) => slot.plate.ctx.lastText), [
+    '1st Claire',
+    '3rd Jack',
+    '2nd Daryl',
+  ]);
   r.reset();
-  assert.deepEqual([...r.nameplateRanks].sort(), [1, 2, 3]);
+  assert.deepEqual([...r.nameplateRanks].sort((a, b) => a - b), [1, 2, 3]);
   assert.ok(r.slots.every((s) => s.rank >= 1 && s.rank <= RACER_COUNT));
 });

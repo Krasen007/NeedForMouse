@@ -14,7 +14,7 @@ const PROP_POOL = 20;
 const HELPER_COUNT = 4;
 const FAIRY_POOL = TREE_POOL * 5;
 const CORNICE_POOL = 64;
-const FENCE_POOL = 240;
+const FENCE_POOL = 400;
 const UTILITY_POOL = 16;
 const BEAM_POOL = 56;
 const BEAM_POST_POOL = 20;
@@ -716,7 +716,7 @@ function makeScenery(scene, getSeed = () => 1) {
       const side = idx % 2 === 0 ? -1 : 1;
       const lat = side * (27 + hash(idx * 1.7) * 12);
       roadPoint(signS, lat, signPoint);
-      const sprite = marquees[i];
+      const sprite = marquees[((idx % marquees.length) + marquees.length) % marquees.length];
       sprite.position.set(signPoint.x, 15 + hash(idx * 2.3) * 12, signPoint.z);
       sprite.visible = mode === 'dusk';
     }
@@ -1196,6 +1196,14 @@ export function createWorld(scene) {
   }
 
   const point = new THREE.Vector3();
+  const shadowLightOffset = new THREE.Vector3(90, 120, 40);
+  const shadowDirection = shadowLightOffset.clone().negate().normalize();
+  const shadowRight = new THREE.Vector3().crossVectors(shadowDirection, new THREE.Vector3(0, 1, 0)).normalize();
+  const shadowUp = new THREE.Vector3().crossVectors(shadowRight, shadowDirection).normalize();
+  const shadowUpGround = new THREE.Vector3(shadowUp.x, 0, shadowUp.z);
+  const shadowUpGroundLengthSq = shadowUpGround.lengthSq();
+  const shadowTexel = 72 / 1024;
+  const shadowAnchor = new THREE.Vector3();
 
   function applyMode(nextMode) {
     mode = nextMode === 'dusk' ? 'dusk' : 'day';
@@ -1235,11 +1243,12 @@ export function createWorld(scene) {
     ground.position.x = point.x;
     ground.position.z = point.z;
 
-    const shadowTexel = 72 / 1024;
-    const anchorX = Math.round(point.x / shadowTexel) * shadowTexel;
-    const anchorZ = Math.round(point.z / shadowTexel) * shadowTexel;
-    key.position.set(anchorX + 90, 120, anchorZ + 40);
-    key.target.position.set(anchorX, 0, anchorZ);
+    const snappedRight = Math.round(point.dot(shadowRight) / shadowTexel) * shadowTexel;
+    const snappedUp = Math.round(point.dot(shadowUp) / shadowTexel) * shadowTexel;
+    shadowAnchor.copy(shadowRight).multiplyScalar(snappedRight)
+      .addScaledVector(shadowUpGround, snappedUp / shadowUpGroundLengthSq);
+    key.position.copy(shadowAnchor).add(shadowLightOffset);
+    key.target.position.copy(shadowAnchor);
     key.target.updateMatrixWorld();
 
     scenery.update(s, time);

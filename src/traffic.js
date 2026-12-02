@@ -43,7 +43,7 @@ export function createTraffic(scene, { onPass } = {}) {
   for (let i = 0; i < TRAFFIC_POOL; i++) {
     const oncoming = i < TRAFFIC_ONCOMING;
     const patrol = i === 0 || i === TRAFFIC_ONCOMING;
-    const paint = patrol ? 0xf4f7fb : TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
+    const paint = TRAFFIC_PAINT[i % TRAFFIC_PAINT.length];
     const car = createCar(group, { detail: "traffic", paint, patrol });
     const slot = {
       car,

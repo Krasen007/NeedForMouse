@@ -97,6 +97,7 @@ export function createRacers(scene) {
     slot.plate = makeNameplate(slot);
     return slot;
   });
+  const rankOrder = new Array(slots.length);
 
   function place(slot, time, sVal = slot.s, laneVal = slot.lane, steerVal = slot.steer, distVal = slot.distance) {
     roadPoint(sVal, laneVal, point);
@@ -114,9 +115,10 @@ export function createRacers(scene) {
   }
 
   function updateNameplates() {
-    const order = slots.slice().sort((a, b) => b.distance - a.distance);
-    for (let i = 0; i < order.length; i++) {
-      const slot = order[i];
+    for (let i = 0; i < slots.length; i++) rankOrder[i] = slots[i];
+    rankOrder.sort((a, b) => b.distance - a.distance);
+    for (let i = 0; i < rankOrder.length; i++) {
+      const slot = rankOrder[i];
       slot.rank = i + 1;
       if (slot.plate && slot.plate.rank !== slot.rank) {
         slot.plate.rank = slot.rank;

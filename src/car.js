@@ -973,7 +973,7 @@ export function createCar(scene, { detail = 'player', paint: paintColor, variant
   function setMode(nextMode) {
     mode = nextMode === 'dusk' ? 'dusk' : 'day';
     const dusk = mode === 'dusk';
-    for (const b of headBeams) b.visible = dusk;
+    for (const b of headBeams) b.visible = false;
     for (const d of rainDrops) d.mesh.visible = dusk;
     for (const streak of tailStreaks) streak.material.opacity = dusk ? 0.42 : 0;
     paint.roughness = dusk ? 0.14 : 0.22;

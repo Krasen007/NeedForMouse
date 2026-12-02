@@ -19,6 +19,7 @@ import {
 } from './countdown.js';
 import { createCameraRig, updateCameraRig, applyCamera, FOV, CAM_BACK, CAM_HEIGHT, LOOK_AHEAD } from './camera.js';
 import { createInput } from './input.js';
+import { createFreshMapSeed } from './map-seed.js';
 import { createSparkleTrail, createConfetti, createSpeedLines, createRain, createTireSpray } from './fx.js';
 import { glowTexture } from './glow.js';
 import {
@@ -320,7 +321,7 @@ const state = {
   started: false,
   time: 0,
   phase: 'running',
-  mapSeed: Math.floor(Date.now() % 100000) + 1,
+  mapSeed: createFreshMapSeed(),
   laps: 0,
   totalLaps: 0,
   unlockPaint: false,
@@ -663,28 +664,40 @@ buildPickers();
 
 let showcaseSceneState = null;
 
+function hideShowcaseObjects() {
+  const { hiddenObjects, retainedCars } = showcaseSceneState;
+  for (const object of scene.children) {
+    if (object.isLight || retainedCars.has(object)) continue;
+    if (!hiddenObjects.has(object)) hiddenObjects.set(object, object.visible);
+    object.visible = false;
+  }
+}
+
 function setShowcaseScene(active) {
   if (active) {
-    if (showcaseSceneState) return;
-    const retainedCars = new Set([car.group, ...garageCars.map(({ car: previewCar }) => previewCar.group)]);
-    const hiddenObjects = scene.children
-      .filter((object) => !object.isLight && !retainedCars.has(object))
-      .map((object) => [object, object.visible]);
-    showcaseSceneState = {
-      hiddenObjects,
-      background: scene.background,
-      fog: scene.fog,
-    };
-    for (const [object] of hiddenObjects) object.visible = false;
-    scene.background = new THREE.Color(mode === 'dusk' ? '#140f2d' : '#8be0fc');
-    scene.fog = null;
+    if (!showcaseSceneState) {
+      showcaseSceneState = {
+        hiddenObjects: new Map(),
+        retainedCars: new Set([car.group, ...garageCars.map(({ car: previewCar }) => previewCar.group)]),
+        background: scene.background,
+        fog: scene.fog,
+      };
+      scene.background = new THREE.Color(mode === 'dusk' ? '#140f2d' : '#8be0fc');
+      scene.fog = null;
+    }
+    hideShowcaseObjects();
     return;
   }
   if (!showcaseSceneState) return;
-  for (const [object, visible] of showcaseSceneState.hiddenObjects) object.visible = visible;
+  const sceneObjects = new Set(scene.children);
+  for (const [object, visible] of showcaseSceneState.hiddenObjects) {
+    if (sceneObjects.has(object)) object.visible = visible;
+  }
   scene.background = showcaseSceneState.background;
   scene.fog = showcaseSceneState.fog;
   showcaseSceneState = null;
+  applyMode(mode);
+  world.update(curr.s || 0, curr.time || 0);
 }
 
 let showcaseAngle = 0;
@@ -723,6 +736,7 @@ nextMapBtn.addEventListener('click', (e) => {
 
 function exitGame() {
   setShowcaseScene(false);
+  state.mapSeed = createFreshMapSeed();
   state.started = false;
   state.waitingNextMap = false;
   state.exited = true;
@@ -756,13 +770,9 @@ homeBtn.addEventListener('click', (e) => {
 
 playAgainBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  state.exited = false;
-  state.totalLaps = 0;
-  state.score = 0;
-  lapNumEl.textContent = '1';
   thankYouEl.classList.add('hidden');
   audio.setPaused(false);
-  restartRace({ nextMap: true, keepPlaying: true });
+  restartRace({ keepPlaying: true, freshRun: true });
   audio.start();
   audio.setSeed?.(state.mapSeed);
 });
@@ -883,6 +893,8 @@ function resetRunState() {
   state.steer = 0;
   state.time = 0;
   state.speed = SPEED_BASE;
+  odometerMeters = 0;
+  lastOdoDistance = 0;
   audio.reset();
   stepper.reset();
 }
@@ -920,14 +932,15 @@ function applyMap(seed) {
   return map;
 }
 
-function restartRace({ nextMap = false, keepPlaying = false } = {}) {
-  if (nextMap) state.mapSeed = (Number.isFinite(state.mapSeed) ? state.mapSeed : 1) + 1;
+function restartRace({ nextMap = false, keepPlaying = false, freshRun = false } = {}) {
+  if (nextMap && !freshRun) state.mapSeed = (Number.isFinite(state.mapSeed) ? state.mapSeed : 1) + 1;
   else state.mapSeed = Number.isFinite(state.mapSeed) ? state.mapSeed : 1;
 
   state.s = 0;
   state.offset = 0;
   state.steer = 0;
-  if (!keepPlaying) state.score = 0;
+  if (!keepPlaying || freshRun) state.score = 0;
+  if (freshRun) state.totalLaps = 0;
   state.time = 0;
   state.speed = SPEED_BASE;
   state.phase = 'running';
@@ -939,12 +952,10 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
 
   restartRaceFromModule(race);
 
-  if (!keepPlaying) {
-    countEl.textContent = '0';
-    combo = 0;
-    comboTimer = 0;
-    stars.setBurstScale(1);
-  }
+  countEl.textContent = String(state.score);
+  combo = 0;
+  comboTimer = 0;
+  stars.setBurstScale(1);
 
   stars.reset();
   traffic.reset();
@@ -952,10 +963,8 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   road.reset();
   world.reset();
 
-  if (!keepPlaying) {
-    input.reset();
-    input.clearKeys();
-  }
+  input.reset();
+  input.clearKeys();
 
   cameraSnap = true;
   camRig.ready = false;
@@ -967,7 +976,7 @@ function restartRace({ nextMap = false, keepPlaying = false } = {}) {
   state.turbo = false;
   state.exited = false;
   finishedShown = false;
-  if (!keepPlaying) lapNumEl.textContent = '1';
+  if (!keepPlaying || freshRun) lapNumEl.textContent = '1';
   stageMenuEl.classList.add('hidden');
   thankYouEl.classList.add('hidden');
   document.body.classList.toggle('started', state.started);
@@ -1298,6 +1307,23 @@ function tick(now) {
       combo,
       turboActive: state.turbo,
     });
+  } else if (state.waitingNextMap) {
+    nfsHud.update({
+      playerS: presented.s,
+      playerX: carPoint.x,
+      playerZ: carPoint.z,
+      playerYaw: roadYaw(presented.s),
+      speed: 0,
+      dt: renderDt,
+      totalDistance: odometerMeters,
+      raceTime: race.elapsed,
+      lap: (Number.isFinite(state.laps) ? state.laps : 0) + 1,
+      targetLaps: TARGET_LAPS,
+      racers: racers.getStandings(),
+      shortcutActive: false,
+      combo,
+      turboActive: false,
+    });
   }
 
   updateSunFlare();
@@ -1318,7 +1344,7 @@ updateHudLocks();
 
 window.__NFM = {
   state,
-  car,
+  get car() { return car; },
   camera,
   stars,
   road,

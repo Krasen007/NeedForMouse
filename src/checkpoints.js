@@ -101,6 +101,7 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
   startFinish.add(banner);
   group.add(startFinish);
 
+  const ribbonGeometries = [];
   const gates = CHECKPOINT_FRACTIONS.map((frac, index) => {
     const gate = new THREE.Group();
     const gateMat = new THREE.MeshBasicMaterial({
@@ -141,6 +142,7 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
       toneMapped: false,
     });
     const ribbonGeo = new THREE.PlaneGeometry(0.42, 5.4);
+    ribbonGeometries.push(ribbonGeo);
     for (const side of [-1, 1]) {
       const ribbon = new THREE.Mesh(ribbonGeo, ribbonMat);
       ribbon.position.set(side * (ROAD.halfWidth - 0.35), 2.9, 0);
@@ -167,6 +169,7 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
   let beaconTexture = null;
   let beaconDir = 0;
   let beaconMeters = 0;
+  let disposed = false;
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -251,6 +254,15 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
     reset();
   }
 
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    scene.remove(group);
+    beaconTexture?.dispose();
+    beacon?.material.dispose();
+    for (const geometry of ribbonGeometries) geometry.dispose();
+  }
+
   function update(dt, playerS = 0) {
     const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const s = Number.isFinite(playerS) ? playerS : 0;
@@ -318,6 +330,7 @@ export function createCheckpoints(scene, { onCheckpoint } = {}) {
     update,
     reset,
     setMap,
+    dispose,
     get beacon() {
       return beacon;
     },

@@ -437,8 +437,7 @@ export function createNfsHud() {
       );
     if (lapEl)
       lapEl.textContent = `${Math.min(targetLaps, Math.max(1, lap))}/${targetLaps}`;
-    const safeCombo = Number.isFinite(combo) ? Math.max(0, combo) : 0;
-    const heatLevel = computeHeatLevel(safeCombo, shortcutActive, turboActive);
+    const heatLevel = computeHeatLevel(combo, shortcutActive, turboActive);
     if (heatEl) heatEl.classList.toggle("is-hot", heatLevel >= 4);
     for (let i = 0; i < heatFlames.length; i++) {
       heatFlames[i].classList.toggle("is-active", i < heatLevel);

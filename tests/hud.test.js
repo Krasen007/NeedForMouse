@@ -72,12 +72,14 @@ test('heat level tracks combo and turbo within five flames', () => {
 });
 
 test('tachometer renders boost effects without throwing', () => {
+  const writes = [];
   const ctx = new Proxy(
     {},
     {
       get: (target, key) => (key in target ? target[key] : () => {}),
       set: (target, key, value) => {
         target[key] = value;
+        writes.push([key, value]);
         return true;
       },
     },
@@ -86,5 +88,6 @@ test('tachometer renders boost effects without throwing', () => {
   assert.doesNotThrow(() =>
     renderTachometer(ctx, 220, 9.8, 1, { active: true, time: 3.2 }),
   );
+  assert.ok(writes.some(([key, value]) => key === 'lineWidth' && value === 8.5));
   assert.doesNotThrow(() => renderTachometer(ctx, 0, NaN, NaN, { active: true }));
 });

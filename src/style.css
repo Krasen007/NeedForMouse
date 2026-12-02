@@ -383,12 +383,6 @@ body.started #hud {
   font-weight: 900;
 }
 
-#nfs-lap {
-  font-size: var(--type-lap);
-  font-weight: 800;
-  opacity: 0.9;
-}
-
 #nfs-progress {
   padding-left: var(--space-6);
   border-left: var(--border-width-emphasis) solid rgba(var(--white-rgb), 0.65);
