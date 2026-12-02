@@ -114,12 +114,15 @@ export function createRacers(scene) {
     });
   }
 
-  function updateNameplates() {
-    for (let i = 0; i < slots.length; i++) rankOrder[i] = slots[i];
-    rankOrder.sort((a, b) => b.distance - a.distance);
-    for (let i = 0; i < rankOrder.length; i++) {
-      const slot = rankOrder[i];
-      slot.rank = i + 1;
+  function updateNameplates(playerDistance = 0) {
+    const pd = Number.isFinite(playerDistance) ? playerDistance : 0;
+    for (const slot of slots) {
+      let rank = 1;
+      for (const other of slots) {
+        if (other.distance > slot.distance) rank++;
+      }
+      if (pd > slot.distance) rank++;
+      slot.rank = rank;
       if (slot.plate && slot.plate.rank !== slot.rank) {
         slot.plate.rank = slot.rank;
         drawNameplate(slot, slot.rank);
@@ -145,14 +148,15 @@ export function createRacers(scene) {
       if (slot.plate) slot.plate.rank = 0;
       place(slot, 0);
     }
-    updateNameplates();
+    updateNameplates(0);
   }
 
-  function update(dt, playerS = 0, playerOffset = 0, time = 0) {
+  function update(dt, playerS = 0, playerOffset = 0, time = 0, playerDistance = undefined) {
     const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const ps = Number.isFinite(playerS) ? playerS : 0;
     const po = clamp(playerOffset, -ROAD.driveHalf, ROAD.driveHalf);
     const safeTime = Number.isFinite(time) ? time : 0;
+    const pd = Number.isFinite(playerDistance) ? playerDistance : Math.max(0, ps);
 
     for (const slot of slots) {
       slot.prevS = slot.s;
@@ -189,10 +193,10 @@ export function createRacers(scene) {
       slot.targetLane = targetLane;
       place(slot, safeTime);
     }
-    updateNameplates();
+    updateNameplates(pd);
   }
 
-  function present(alpha = 1, time = 0) {
+  function present(alpha = 1, time = 0, playerDistance = undefined) {
     const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
     const t = Number.isFinite(time) ? time : 0;
     for (const slot of slots) {
@@ -202,6 +206,7 @@ export function createRacers(scene) {
       const dist = slot.prevDistance + (slot.distance - slot.prevDistance) * a;
       place(slot, t, s, lane, steer, dist);
     }
+    if (Number.isFinite(playerDistance)) updateNameplates(playerDistance);
   }
 
   function setMap() {

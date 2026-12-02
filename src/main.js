@@ -1020,7 +1020,7 @@ let curr = snapshot(sim);
     stars.update(dt, curr.s, curr.offset, curr.time);
     road.update(curr.s);
     world.update(curr.s, curr.time);
-    racers.update(dt, curr.s, curr.offset, curr.time);
+    racers.update(dt, curr.s, curr.offset, curr.time, curr.distance);
     traffic.update(dt, curr.s, curr.offset, curr.time);
     checkpoints.update(dt, curr.s);
 
@@ -1126,7 +1126,7 @@ function tick(now) {
 
   // car render-only update from presented pose
   if (state.started && !isCountdownBlocking(countdown)) {
-    racers.present(alpha, presented.time);
+    racers.present(alpha, presented.time, presented.distance);
   }
   roadPoint(presented.s, presented.offset, carPoint);
   const lateralVelocity = (curr.offset - prev.offset) / FIXED_DT;
@@ -1262,15 +1262,15 @@ function tick(now) {
     // Pause on stage menu with car visible:
     // After Lap 1 -> Next Map button
     // After Lap 2 -> Garage (pick new color) -> Continue to Night
-    // After Lap 3 -> Garage (pick new model + color) -> Continue
+    // After Lap 3 -> Garage (hat/horn customization) -> Continue
     // After Lap 4+ -> Garage (model + color + hat/customization) -> Continue to Day
     state.waitingNextMap = true;
     if (document.pointerLockElement) document.exitPointerLock?.();
     syncMouseLock(false);
     showcaseAngle = 0;
-    const showPaintGarage = state.totalLaps === 2;
-    const showVariantGarage = state.totalLaps === 3 || state.totalLaps >= 4;
-    const showCustomGarage = state.totalLaps >= 4 && state.totalLaps % 2 === 0;
+    const showPaintGarage = state.totalLaps === 2 || state.totalLaps >= 4;
+    const showVariantGarage = state.totalLaps >= 4;
+    const showCustomGarage = state.totalLaps === 3 || state.totalLaps >= 4;
     const showAnyGarage = showPaintGarage || showVariantGarage || showCustomGarage;
     if (state.totalLaps >= 4) {
       createGarageCars();
